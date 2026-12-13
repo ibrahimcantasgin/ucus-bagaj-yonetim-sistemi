@@ -1,0 +1,121 @@
+package com.ucusyonetim.ui;
+
+import com.ucusyonetim.dao.KullaniciDAO;
+import com.ucusyonetim.model.Kullanici;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.sql.SQLException;
+
+public class LoginFrame extends JFrame {
+
+    private final KullaniciDAO kullaniciDAO = new KullaniciDAO();
+
+    private final JTextField txtKullaniciAdi = new JTextField(18);
+    private final JPasswordField txtSifre = new JPasswordField(18);
+    private final JButton btnGiris = new JButton("Giriş Yap");
+
+    public LoginFrame() {
+        setTitle("İç Hatlar Uçuş Operasyon ve Bagaj Yönetim Sistemi — Giriş");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(460, 340);
+        setResizable(false);
+        setLocationRelativeTo(null);
+
+        JPanel rootPanel = new JPanel(new BorderLayout(12, 12));
+        rootPanel.setBorder(new EmptyBorder(20, 28, 18, 28));
+
+        // Başlık Alanı
+        JPanel headerPanel = new JPanel(new GridLayout(2, 1, 2, 4));
+        JLabel lblTitle = new JLabel("Uçuş Operasyon ve Bagaj Yönetimi", SwingConstants.CENTER);
+        lblTitle.setFont(lblTitle.getFont().deriveFont(Font.BOLD, 18f));
+        JLabel lblSub = new JLabel("Lütfen kullanıcı bilgileriniz ile giriş yapın", SwingConstants.CENTER);
+        lblSub.setForeground(Color.GRAY);
+        headerPanel.add(lblTitle);
+        headerPanel.add(lblSub);
+        rootPanel.add(headerPanel, BorderLayout.NORTH);
+
+        // Form Alanı
+        JPanel formPanel = new JPanel(new GridBagLayout());
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(8, 6, 8, 6);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+
+        gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 0;
+        formPanel.add(new JLabel("Kullanıcı Adı:"), gbc);
+        gbc.gridx = 1; gbc.weightx = 1.0;
+        formPanel.add(txtKullaniciAdi, gbc);
+
+        gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0;
+        formPanel.add(new JLabel("Şifre:"), gbc);
+        gbc.gridx = 1; gbc.weightx = 1.0;
+        formPanel.add(txtSifre, gbc);
+
+        gbc.gridx = 0; gbc.gridy = 2; gbc.gridwidth = 2;
+        gbc.insets = new Insets(14, 6, 6, 6);
+        btnGiris.setPreferredSize(new Dimension(160, 34));
+        btnGiris.setFont(btnGiris.getFont().deriveFont(Font.BOLD, 13f));
+        formPanel.add(btnGiris, gbc);
+
+        rootPanel.add(formPanel, BorderLayout.CENTER);
+
+        // Demo Hesap İpucu
+        JPanel footerPanel = new JPanel(new GridLayout(2, 1, 2, 2));
+        footerPanel.setBorder(BorderFactory.createTitledBorder("Demo Hesap Bilgileri"));
+        JLabel lblDemoAdmin = new JLabel("Kontrol Görevlisi (Admin): admin / 1234", SwingConstants.CENTER);
+        JLabel lblDemoYolcu = new JLabel("Yolcu Hesapları: yolcu1 / 1234  |  yolcu2 / 1234", SwingConstants.CENTER);
+        lblDemoAdmin.setFont(lblDemoAdmin.getFont().deriveFont(12f));
+        lblDemoYolcu.setFont(lblDemoYolcu.getFont().deriveFont(12f));
+        footerPanel.add(lblDemoAdmin);
+        footerPanel.add(lblDemoYolcu);
+        rootPanel.add(footerPanel, BorderLayout.SOUTH);
+
+        setContentPane(rootPanel);
+        getRootPane().setDefaultButton(btnGiris);
+
+        btnGiris.addActionListener(e -> girisIslemi());
+    }
+
+    private void girisIslemi() {
+        String kullaniciAdi = txtKullaniciAdi.getText().trim();
+        String sifre = new String(txtSifre.getPassword());
+
+        if (kullaniciAdi.isEmpty() || sifre.isEmpty()) {
+            JOptionPane.showMessageDialog(this,
+                    "Kullanıcı adı ve şifre boş bırakılamaz.",
+                    "Uyarı", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        try {
+            Kullanici kullanici = kullaniciDAO.girisYap(kullaniciAdi, sifre);
+            if (kullanici == null) {
+                JOptionPane.showMessageDialog(this,
+                        "Geçersiz kullanıcı adı veya şifre!",
+                        "Giriş Başarısız", JOptionPane.ERROR_MESSAGE);
+                txtSifre.setText("");
+                txtSifre.requestFocus();
+                return;
+            }
+
+            if (kullanici.isKontrolGorevlisi()) {
+                AdminDashboardFrame adminFrame = new AdminDashboardFrame(kullanici);
+                adminFrame.setVisible(true);
+                dispose();
+            } else if (kullanici.isYolcu()) {
+                PassengerDashboardFrame passengerFrame = new PassengerDashboardFrame(kullanici);
+                passengerFrame.setVisible(true);
+                dispose();
+            } else {
+                JOptionPane.showMessageDialog(this,
+                        "Tanımsız kullanıcı rolü: " + kullanici.getRol(),
+                        "Hata", JOptionPane.ERROR_MESSAGE);
+            }
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "Veritabanı bağlantı hatası:\n" + ex.getMessage(),
+                    "Hata", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+}

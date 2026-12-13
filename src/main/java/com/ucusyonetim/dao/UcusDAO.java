@@ -1,0 +1,129 @@
+package com.ucusyonetim.dao;
+
+import com.ucusyonetim.config.DatabaseConnection;
+import com.ucusyonetim.model.Ucus;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+
+public class UcusDAO {
+
+    private static final String BASE_SELECT =
+            "SELECT u.id, u.ucus_kodu, u.ucak_id, u.kalkis_havalimani_id, u.varis_havalimani_id, " +
+            "       u.kalkis_zamani, u.varis_zamani, u.mevcut_kargo_yuku_kg, u.durum, " +
+            "       a.kuyruk_no, a.model AS ucak_model, a.max_kargo_kapasitesi_kg, " +
+            "       hk.iata_kodu AS kalkis_iata, hk.sehir AS kalkis_sehir, " +
+            "       hv.iata_kodu AS varis_iata, hv.sehir AS varis_sehir " +
+            "FROM ucuslar u " +
+            "INNER JOIN ucaklar a ON u.ucak_id = a.id " +
+            "INNER JOIN havalimanlari hk ON u.kalkis_havalimani_id = hk.id " +
+            "INNER JOIN havalimanlari hv ON u.varis_havalimani_id = hv.id ";
+
+    public List<Ucus> tumunuGetir() throws SQLException {
+        List<Ucus> liste = new ArrayList<>();
+        String sql = BASE_SELECT + "ORDER BY u.id";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                liste.add(mapRow(rs));
+            }
+        }
+        return liste;
+    }
+
+    public List<Ucus> aktifVePlanlananlariGetir() throws SQLException {
+        List<Ucus> liste = new ArrayList<>();
+        String sql = BASE_SELECT + "WHERE u.durum IN ('PLANLANDI', 'AKTIF') ORDER BY u.kalkis_zamani";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                liste.add(mapRow(rs));
+            }
+        }
+        return liste;
+    }
+
+    public Ucus idIleGetir(int id) throws SQLException {
+        String sql = BASE_SELECT + "WHERE u.id = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return mapRow(rs);
+                }
+            }
+        }
+        return null;
+    }
+
+    public void ekle(Ucus ucus) throws SQLException {
+        String sql = "INSERT INTO ucuslar (ucus_kodu, ucak_id, kalkis_havalimani_id, varis_havalimani_id, " +
+                "kalkis_zamani, varis_zamani, durum) VALUES (?, ?, ?, ?, ?, ?, ?)";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, ucus.getUcusKodu().trim().toUpperCase());
+            ps.setInt(2, ucus.getUcakId());
+            ps.setInt(3, ucus.getKalkisHavalimaniId());
+            ps.setInt(4, ucus.getVarisHavalimaniId());
+            ps.setTimestamp(5, ucus.getKalkisZamani());
+            ps.setTimestamp(6, ucus.getVarisZamani());
+            ps.setString(7, ucus.getDurum());
+            ps.executeUpdate();
+        }
+    }
+
+    public void guncelle(Ucus ucus) throws SQLException {
+        String sql = "UPDATE ucuslar SET ucus_kodu = ?, ucak_id = ?, kalkis_havalimani_id = ?, " +
+                "varis_havalimani_id = ?, kalkis_zamani = ?, varis_zamani = ?, durum = ? WHERE id = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, ucus.getUcusKodu().trim().toUpperCase());
+            ps.setInt(2, ucus.getUcakId());
+            ps.setInt(3, ucus.getKalkisHavalimaniId());
+            ps.setInt(4, ucus.getVarisHavalimaniId());
+            ps.setTimestamp(5, ucus.getKalkisZamani());
+            ps.setTimestamp(6, ucus.getVarisZamani());
+            ps.setString(7, ucus.getDurum());
+            ps.setInt(8, ucus.getId());
+            ps.executeUpdate();
+        }
+    }
+
+    public void sil(int id) throws SQLException {
+        String sql = "DELETE FROM ucuslar WHERE id = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            ps.executeUpdate();
+        }
+    }
+
+    private Ucus mapRow(ResultSet rs) throws SQLException {
+        Ucus u = new Ucus();
+        u.setId(rs.getInt("id"));
+        u.setUcusKodu(rs.getString("ucus_kodu"));
+        u.setUcakId(rs.getInt("ucak_id"));
+        u.setKalkisHavalimaniId(rs.getInt("kalkis_havalimani_id"));
+        u.setVarisHavalimaniId(rs.getInt("varis_havalimani_id"));
+        u.setKalkisZamani(rs.getTimestamp("kalkis_zamani"));
+        u.setVarisZamani(rs.getTimestamp("varis_zamani"));
+        u.setMevcutKargoYukuKg(rs.getBigDecimal("mevcut_kargo_yuku_kg"));
+        u.setDurum(rs.getString("durum"));
+
+        u.setUcakKuyrukNo(rs.getString("kuyruk_no"));
+        u.setUcakModel(rs.getString("ucak_model"));
+        u.setMaxKargoKapasitesiKg(rs.getBigDecimal("max_kargo_kapasitesi_kg"));
+        u.setKalkisIata(rs.getString("kalkis_iata"));
+        u.setKalkisSehir(rs.getString("kalkis_sehir"));
+        u.setVarisIata(rs.getString("varis_iata"));
+        u.setVarisSehir(rs.getString("varis_sehir"));
+        return u;
+    }
+}

@@ -1,0 +1,340 @@
+package com.ucusyonetim.ui.panels;
+
+import com.ucusyonetim.dao.HavalimaniDAO;
+import com.ucusyonetim.dao.UcakDAO;
+import com.ucusyonetim.dao.UcusDAO;
+import com.ucusyonetim.model.Havalimani;
+import com.ucusyonetim.model.Ucak;
+import com.ucusyonetim.model.Ucus;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import javax.swing.table.DefaultTableModel;
+import java.awt.*;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
+
+public class UcusPanel extends JPanel {
+
+    private static final DateTimeFormatter ZAMAN_FORMATI = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    private final UcusDAO ucusDAO = new UcusDAO();
+    private final UcakDAO ucakDAO = new UcakDAO();
+    private final HavalimaniDAO havalimaniDAO = new HavalimaniDAO();
+
+    private final DefaultTableModel tableModel;
+    private final JTable table;
+
+    private final JTextField txtUcusKodu = new JTextField(12);
+    private final JComboBox<Ucak> cmbUcak = new JComboBox<>();
+    private final JComboBox<Havalimani> cmbKalkis = new JComboBox<>();
+    private final JComboBox<Havalimani> cmbVaris = new JComboBox<>();
+    private final JTextField txtKalkisZamani = new JTextField(16);
+    private final JTextField txtVarisZamani = new JTextField(16);
+    private final JComboBox<String> cmbDurum = new JComboBox<>(new String[]{"PLANLANDI", "AKTIF", "TAMAMLANDI", "IPTAL"});
+
+    private List<Ucus> ucusListesi = new ArrayList<>();
+    private Integer seciliId = null;
+
+    public UcusPanel() {
+        setLayout(new BorderLayout(10, 10));
+        setBorder(new EmptyBorder(12, 12, 12, 12));
+
+        // Form Paneli
+        JPanel formPanel = new JPanel(new GridBagLayout());
+        formPanel.setBorder(BorderFactory.createTitledBorder("Uçuş Bilgileri (Anlık Kargo Yükü Trigger ile Otomatik Güncellenir)"));
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(5, 6, 5, 6);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+
+        gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 0;
+        formPanel.add(new JLabel("Uçuş Kodu:"), gbc);
+        gbc.gridx = 1; gbc.weightx = 0.25;
+        formPanel.add(txtUcusKodu, gbc);
+
+        gbc.gridx = 2; gbc.weightx = 0;
+        formPanel.add(new JLabel("Uçak:"), gbc);
+        gbc.gridx = 3; gbc.weightx = 0.45;
+        formPanel.add(cmbUcak, gbc);
+
+        gbc.gridx = 4; gbc.weightx = 0;
+        formPanel.add(new JLabel("Durum:"), gbc);
+        gbc.gridx = 5; gbc.weightx = 0.2;
+        formPanel.add(cmbDurum, gbc);
+
+        gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0;
+        formPanel.add(new JLabel("Kalkış Havalimanı:"), gbc);
+        gbc.gridx = 1; gbc.gridwidth = 2; gbc.weightx = 0.4;
+        formPanel.add(cmbKalkis, gbc);
+
+        gbc.gridx = 3; gbc.gridwidth = 1; gbc.weightx = 0;
+        formPanel.add(new JLabel("Varış Havalimanı:"), gbc);
+        gbc.gridx = 4; gbc.gridwidth = 2; gbc.weightx = 0.4;
+        formPanel.add(cmbVaris, gbc);
+
+        gbc.gridwidth = 1;
+        gbc.gridx = 0; gbc.gridy = 2; gbc.weightx = 0;
+        formPanel.add(new JLabel("Kalkış (yyyy-AA-gg SS:dd):"), gbc);
+        gbc.gridx = 1; gbc.gridwidth = 2; gbc.weightx = 0.4;
+        formPanel.add(txtKalkisZamani, gbc);
+
+        gbc.gridx = 3; gbc.gridwidth = 1; gbc.weightx = 0;
+        formPanel.add(new JLabel("Varış (yyyy-AA-gg SS:dd):"), gbc);
+        gbc.gridx = 4; gbc.gridwidth = 2; gbc.weightx = 0.4;
+        formPanel.add(txtVarisZamani, gbc);
+
+        // Buton Paneli
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        JButton btnEkle = new JButton("Ekle");
+        JButton btnGuncelle = new JButton("Güncelle");
+        JButton btnSil = new JButton("Sil");
+        JButton btnTemizle = new JButton("Temizle");
+        JButton btnYenile = new JButton("Yenile");
+
+        buttonPanel.add(btnEkle);
+        buttonPanel.add(btnGuncelle);
+        buttonPanel.add(btnSil);
+        buttonPanel.add(btnTemizle);
+        buttonPanel.add(btnYenile);
+
+        JPanel ustPanel = new JPanel(new BorderLayout(5, 5));
+        ustPanel.add(formPanel, BorderLayout.CENTER);
+        ustPanel.add(buttonPanel, BorderLayout.SOUTH);
+        add(ustPanel, BorderLayout.NORTH);
+
+        // Tablo (mevcut_kargo_yuku_kg ve max_kargo_kapasitesi_kg yan yana!)
+        tableModel = new DefaultTableModel(new String[]{
+                "ID", "Uçuş Kodu", "Uçak", "Kalkış", "Varış",
+                "Kalkış Zamanı", "Varış Zamanı",
+                "Mevcut Kargo Yükü (kg)", "Max Kargo Kapasitesi (kg)", "Durum"
+        }, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        table = new JTable(tableModel);
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        table.setRowHeight(26);
+        table.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                seciliSatiriFormaDoldur();
+            }
+        });
+
+        add(new JScrollPane(table), BorderLayout.CENTER);
+
+        btnEkle.addActionListener(e -> ekle());
+        btnGuncelle.addActionListener(e -> guncelle());
+        btnSil.addActionListener(e -> sil());
+        btnTemizle.addActionListener(e -> formuTemizle());
+        btnYenile.addActionListener(e -> verileriYukle());
+
+        varsayilanZamanlariDoldur();
+        verileriYukle();
+    }
+
+    public void verileriYukle() {
+        try {
+            // ComboBox'ları güncelle
+            List<Ucak> ucaklar = ucakDAO.tumunuGetir();
+            cmbUcak.removeAllItems();
+            for (Ucak u : ucaklar) {
+                cmbUcak.addItem(u);
+            }
+
+            List<Havalimani> havalimanlari = havalimaniDAO.tumunuGetir();
+            cmbKalkis.removeAllItems();
+            cmbVaris.removeAllItems();
+            for (Havalimani h : havalimanlari) {
+                cmbKalkis.addItem(h);
+                cmbVaris.addItem(h);
+            }
+            if (cmbVaris.getItemCount() > 1) {
+                cmbVaris.setSelectedIndex(1);
+            }
+
+            // Tabloyu güncelle
+            ucusListesi = ucusDAO.tumunuGetir();
+            tableModel.setRowCount(0);
+            for (Ucus u : ucusListesi) {
+                tableModel.addRow(new Object[]{
+                        u.getId(),
+                        u.getUcusKodu(),
+                        u.getUcakKuyrukNo() + " (" + u.getUcakModel() + ")",
+                        u.getKalkisIata() + " - " + u.getKalkisSehir(),
+                        u.getVarisIata() + " - " + u.getVarisSehir(),
+                        u.getKalkisZamani().toLocalDateTime().format(ZAMAN_FORMATI),
+                        u.getVarisZamani().toLocalDateTime().format(ZAMAN_FORMATI),
+                        u.getMevcutKargoYukuKg(),
+                        u.getMaxKargoKapasitesiKg(),
+                        u.getDurum()
+                });
+            }
+        } catch (SQLException ex) {
+            hataGoster("Uçuşlar yüklenirken hata oluştu:\n" + ex.getMessage());
+        }
+    }
+
+    private void seciliSatiriFormaDoldur() {
+        int row = table.getSelectedRow();
+        if (row >= 0 && row < ucusListesi.size()) {
+            Ucus u = ucusListesi.get(row);
+            seciliId = u.getId();
+            txtUcusKodu.setText(u.getUcusKodu());
+            txtKalkisZamani.setText(u.getKalkisZamani().toLocalDateTime().format(ZAMAN_FORMATI));
+            txtVarisZamani.setText(u.getVarisZamani().toLocalDateTime().format(ZAMAN_FORMATI));
+            cmbDurum.setSelectedItem(u.getDurum());
+
+            ucakSec(u.getUcakId());
+            havalimaniSec(cmbKalkis, u.getKalkisHavalimaniId());
+            havalimaniSec(cmbVaris, u.getVarisHavalimaniId());
+        }
+    }
+
+    private void ucakSec(int ucakId) {
+        for (int i = 0; i < cmbUcak.getItemCount(); i++) {
+            if (cmbUcak.getItemAt(i).getId() == ucakId) {
+                cmbUcak.setSelectedIndex(i);
+                return;
+            }
+        }
+    }
+
+    private void havalimaniSec(JComboBox<Havalimani> combo, int havalimaniId) {
+        for (int i = 0; i < combo.getItemCount(); i++) {
+            if (combo.getItemAt(i).getId() == havalimaniId) {
+                combo.setSelectedIndex(i);
+                return;
+            }
+        }
+    }
+
+    private void ekle() {
+        Ucus u = formdanOku(false);
+        if (u == null) {
+            return;
+        }
+        try {
+            ucusDAO.ekle(u);
+            verileriYukle();
+            formuTemizle();
+            JOptionPane.showMessageDialog(this, "Uçuş başarıyla eklendi.", "Bilgi", JOptionPane.INFORMATION_MESSAGE);
+        } catch (SQLException ex) {
+            hataGoster("Uçuş eklenemedi:\n" + ex.getMessage());
+        }
+    }
+
+    private void guncelle() {
+        if (seciliId == null) {
+            uyariGoster("Lütfen güncellemek için tablodan bir uçuş seçin.");
+            return;
+        }
+        Ucus u = formdanOku(true);
+        if (u == null) {
+            return;
+        }
+        try {
+            ucusDAO.guncelle(u);
+            verileriYukle();
+            formuTemizle();
+            JOptionPane.showMessageDialog(this, "Uçuş başarıyla güncellendi.", "Bilgi", JOptionPane.INFORMATION_MESSAGE);
+        } catch (SQLException ex) {
+            hataGoster("Uçuş güncellenemedi:\n" + ex.getMessage());
+        }
+    }
+
+    private void sil() {
+        if (seciliId == null) {
+            uyariGoster("Lütfen silmek için tablodan bir uçuş seçin.");
+            return;
+        }
+        int onay = JOptionPane.showConfirmDialog(this,
+                "Seçili uçuşu silmek istediğinize emin misiniz? (Bağlı bilet ve bagajlar da silinecektir.)",
+                "Silme Onayı", JOptionPane.YES_NO_OPTION);
+        if (onay != JOptionPane.YES_OPTION) {
+            return;
+        }
+        try {
+            ucusDAO.sil(seciliId);
+            verileriYukle();
+            formuTemizle();
+            JOptionPane.showMessageDialog(this, "Uçuş silindi.", "Bilgi", JOptionPane.INFORMATION_MESSAGE);
+        } catch (SQLException ex) {
+            hataGoster("Uçuş silinemedi:\n" + ex.getMessage());
+        }
+    }
+
+    private Ucus formdanOku(boolean guncelleme) {
+        String ucusKodu = txtUcusKodu.getText().trim().toUpperCase();
+        Ucak seciliUcak = (Ucak) cmbUcak.getSelectedItem();
+        Havalimani kalkis = (Havalimani) cmbKalkis.getSelectedItem();
+        Havalimani varis = (Havalimani) cmbVaris.getSelectedItem();
+        String durum = (String) cmbDurum.getSelectedItem();
+
+        if (ucusKodu.isEmpty() || seciliUcak == null || kalkis == null || varis == null) {
+            uyariGoster("Uçuş kodu, uçak ve kalkış/varış havalimanları zorunludur.");
+            return null;
+        }
+
+        if (kalkis.getId() == varis.getId()) {
+            uyariGoster("Kalkış ve varış havalimanı aynı olamaz.");
+            return null;
+        }
+
+        LocalDateTime kalkisDt;
+        LocalDateTime varisDt;
+        try {
+            kalkisDt = LocalDateTime.parse(txtKalkisZamani.getText().trim(), ZAMAN_FORMATI);
+            varisDt = LocalDateTime.parse(txtVarisZamani.getText().trim(), ZAMAN_FORMATI);
+        } catch (DateTimeParseException ex) {
+            uyariGoster("Tarih/saat formatı geçersiz! Örnek: 2026-12-15 14:30");
+            return null;
+        }
+
+        if (!varisDt.isAfter(kalkisDt)) {
+            uyariGoster("Varış zamanı, kalkış zamanından sonra olmalıdır.");
+            return null;
+        }
+
+        Ucus u = new Ucus();
+        if (guncelleme) {
+            u.setId(seciliId);
+        }
+        u.setUcusKodu(ucusKodu);
+        u.setUcakId(seciliUcak.getId());
+        u.setKalkisHavalimaniId(kalkis.getId());
+        u.setVarisHavalimaniId(varis.getId());
+        u.setKalkisZamani(Timestamp.valueOf(kalkisDt));
+        u.setVarisZamani(Timestamp.valueOf(varisDt));
+        u.setDurum(durum);
+        return u;
+    }
+
+    private void formuTemizle() {
+        seciliId = null;
+        txtUcusKodu.setText("");
+        cmbDurum.setSelectedIndex(0);
+        varsayilanZamanlariDoldur();
+        table.clearSelection();
+    }
+
+    private void varsayilanZamanlariDoldur() {
+        LocalDateTime simdi = LocalDateTime.now().plusHours(2).withSecond(0).withNano(0);
+        txtKalkisZamani.setText(simdi.format(ZAMAN_FORMATI));
+        txtVarisZamani.setText(simdi.plusHours(1).plusMinutes(15).format(ZAMAN_FORMATI));
+    }
+
+    private void uyariGoster(String mesaj) {
+        JOptionPane.showMessageDialog(this, mesaj, "Uyarı", JOptionPane.WARNING_MESSAGE);
+    }
+
+    private void hataGoster(String mesaj) {
+        JOptionPane.showMessageDialog(this, mesaj, "Hata", JOptionPane.ERROR_MESSAGE);
+    }
+}

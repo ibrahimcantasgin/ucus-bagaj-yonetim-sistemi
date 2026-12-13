@@ -1,0 +1,5 @@
+db.host=localhost
+db.port=5432
+db.name=ucus_bagaj_db
+db.user=postgres
+db.password=YOUR_PASSWORD_HERE
