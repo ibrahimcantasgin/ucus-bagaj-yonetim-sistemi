@@ -13,10 +13,22 @@ ON CONFLICT (kullanici_adi) DO NOTHING;
 -- 2. HAVALİMANLARI
 INSERT INTO havalimanlari (iata_kodu, ad, sehir) VALUES
     ('IST', 'İstanbul Havalimanı', 'İstanbul'),
+    ('SAW', 'Sabiha Gökçen Havalimanı', 'İstanbul'),
     ('ESB', 'Ankara Esenboğa Havalimanı', 'Ankara'),
     ('ADB', 'İzmir Adnan Menderes Havalimanı', 'İzmir'),
     ('AYT', 'Antalya Havalimanı', 'Antalya'),
-    ('DLM', 'Dalaman Havalimanı', 'Muğla')
+    ('DLM', 'Dalaman Havalimanı', 'Muğla'),
+    ('BJV', 'Milas-Bodrum Havalimanı', 'Muğla'),
+    ('GZT', 'Gaziantep Havalimanı', 'Gaziantep'),
+    ('COV', 'Çukurova Uluslararası Havalimanı', 'Adana'),
+    ('GNY', 'Şanlıurfa GAP Havalimanı', 'Şanlıurfa'),
+    ('ASR', 'Kayseri Erkilet Havalimanı', 'Kayseri'),
+    ('TZX', 'Trabzon Havalimanı', 'Trabzon'),
+    ('DIY', 'Diyarbakır Havalimanı', 'Diyarbakır'),
+    ('SZF', 'Samsun Çarşamba Havalimanı', 'Samsun'),
+    ('ERZ', 'Erzurum Havalimanı', 'Erzurum'),
+    ('KYA', 'Konya Havalimanı', 'Konya'),
+    ('VAN', 'Van Ferit Melen Havalimanı', 'Van')
 ON CONFLICT (iata_kodu) DO NOTHING;
 
 -- 3. UÇAKLAR
