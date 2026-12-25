@@ -53,13 +53,13 @@ public final class DatabaseInitializer {
 
     private static void ensureSchemaAndSeedLoaded() throws SQLException, IOException {
         try (Connection conn = DatabaseConnection.getConnection()) {
-            if (!tableExists(conn, "kullanicilar")) {
-                Path schemaPath = resolveSqlFile("schema.sql");
-                Path seedPath = resolveSqlFile("seed.sql");
+            Path schemaPath = resolveSqlFile("schema.sql");
+            Path seedPath = resolveSqlFile("seed.sql");
 
-                executeSqlFile(conn, schemaPath);
-                executeSqlFile(conn, seedPath);
-            }
+            // schema.sql ve seed.sql tamamen idempotenttir; mevcut veritabanları
+            // (yeni trigger, SP, tablo ve örnek veriler) her açılışta güvenle senkronize edilir.
+            executeSqlFile(conn, schemaPath);
+            executeSqlFile(conn, seedPath);
         }
     }
 
@@ -84,6 +84,10 @@ public final class DatabaseInitializer {
         Path nested = Paths.get("ucus-bagaj-yonetim-sistemi", "database", fileName);
         if (Files.exists(nested)) {
             return nested;
+        }
+        Path nestedMain = Paths.get("ucus-bagaj-yonetim-sistemi-main", "database", fileName);
+        if (Files.exists(nestedMain)) {
+            return nestedMain;
         }
         throw new IOException("SQL dosyası bulunamadı: database/" + fileName);
     }
