@@ -85,9 +85,10 @@ CREATE TABLE IF NOT EXISTS biletler (
     yolcu_id INT NOT NULL REFERENCES yolcular(id) ON DELETE CASCADE,
     koltuk_no VARCHAR(5) NOT NULL,
     bilet_durumu VARCHAR(20) NOT NULL DEFAULT 'ONAYLI' CHECK (bilet_durumu IN ('ONAYLI', 'IPTAL')),
-    beyan_bagaj_kg NUMERIC(8,2) NOT NULL DEFAULT 20.00 CHECK (beyan_bagaj_kg > 0),
+    beyan_bagaj_kg NUMERIC(8,2) NOT NULL DEFAULT 20.00 CHECK (beyan_bagaj_kg > 0 AND beyan_bagaj_kg <= 100),
     baz_fiyat NUMERIC(10,2) NOT NULL DEFAULT 3000.00 CHECK (baz_fiyat > 0),
     indirim_orani INT NOT NULL DEFAULT 0 CHECK (indirim_orani IN (0, 20, 30)),
+    ek_bagaj_ucreti NUMERIC(10,2) NOT NULL DEFAULT 0.00 CHECK (ek_bagaj_ucreti >= 0),
     odenen_fiyat NUMERIC(10,2) NOT NULL DEFAULT 3000.00 CHECK (odenen_fiyat > 0),
     indirim_aciklamasi TEXT NOT NULL DEFAULT 'İndirim uygulanmadı'
 );
@@ -95,8 +96,17 @@ CREATE TABLE IF NOT EXISTS biletler (
 ALTER TABLE biletler ADD COLUMN IF NOT EXISTS beyan_bagaj_kg NUMERIC(8,2) NOT NULL DEFAULT 20.00;
 ALTER TABLE biletler ADD COLUMN IF NOT EXISTS baz_fiyat NUMERIC(10,2) NOT NULL DEFAULT 3000.00;
 ALTER TABLE biletler ADD COLUMN IF NOT EXISTS indirim_orani INT NOT NULL DEFAULT 0;
+ALTER TABLE biletler ADD COLUMN IF NOT EXISTS ek_bagaj_ucreti NUMERIC(10,2) NOT NULL DEFAULT 0.00;
 ALTER TABLE biletler ADD COLUMN IF NOT EXISTS odenen_fiyat NUMERIC(10,2) NOT NULL DEFAULT 3000.00;
 ALTER TABLE biletler ADD COLUMN IF NOT EXISTS indirim_aciklamasi TEXT NOT NULL DEFAULT 'İndirim uygulanmadı';
+
+-- Eski seed verisinde 100 kg üzeri beyan kalmışsa yeni 100 kg kuralına geçiş için temizle
+DELETE FROM biletler WHERE beyan_bagaj_kg > 100;
+
+ALTER TABLE biletler DROP CONSTRAINT IF EXISTS biletler_beyan_bagaj_kg_check;
+ALTER TABLE biletler ADD CONSTRAINT biletler_beyan_bagaj_kg_check CHECK (beyan_bagaj_kg > 0 AND beyan_bagaj_kg <= 100);
+ALTER TABLE biletler DROP CONSTRAINT IF EXISTS biletler_ek_bagaj_ucreti_check;
+ALTER TABLE biletler ADD CONSTRAINT biletler_ek_bagaj_ucreti_check CHECK (ek_bagaj_ucreti >= 0);
 
 ALTER TABLE biletler DROP CONSTRAINT IF EXISTS uq_ucus_koltuk;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_ucus_koltuk_onayli
@@ -147,19 +157,31 @@ SET mevcut_yolcu_sayisi = (
     );
 
 -- =============================================================================
--- FUNCTION (Zorunlu Fonksiyon): Dinamik Bilet Fiyatı ve Kapasite İndirimi Hesaplama
--- Kurallar:
---   * Kargo kapasitesi <%50 VE Yolcu kapasitesi <%50 => %30 indirim
---   * Yalnızca Kargo kapasitesi <%50                 => %20 indirim
---   * Yalnızca Yolcu kapasitesi <%50                 => %20 indirim
---   * Her ikisi de >=%50                             => %0 indirim
+-- FUNCTION (Zorunlu Fonksiyon): Dinamik Bilet Fiyatı, Kapasite İndirimi ve Kademeli Bagaj Ücreti
+-- Kapasite İndirim Kuralları:
+--   * Kargo <%50 VE Yolcu <%50 => %30 indirim
+--   * Yalnızca biri <%50       => %20 indirim
+--   * Her ikisi de >=%50       => %0 indirim
+-- Kademeli Bagaj Ücreti Kuralları (Kabin + Kabin Altı Beyan Ağırlığı):
+--   *  0 < kg <= 40  => +0 TL (Standart üst sınır)
+--   * 40 < kg <= 60  => +2000 TL
+--   * 60 < kg <= 80  => +4000 TL
+--   * 80 < kg <= 100 => +6000 TL
+--   *      kg > 100  => İZİN VERİLMEZ (HATA)
 -- =============================================================================
-CREATE OR REPLACE FUNCTION fn_bilet_fiyat_hesapla(p_ucus_id INT)
+DROP FUNCTION IF EXISTS fn_bilet_fiyat_hesapla(INT);
+DROP FUNCTION IF EXISTS fn_bilet_fiyat_hesapla(INT, NUMERIC);
+
+CREATE OR REPLACE FUNCTION fn_bilet_fiyat_hesapla(
+    p_ucus_id INT,
+    p_beyan_bagaj_kg NUMERIC DEFAULT 40.00
+)
 RETURNS TABLE (
     baz_fiyat NUMERIC(10,2),
     kargo_doluluk_yuzde NUMERIC(5,2),
     yolcu_doluluk_yuzde NUMERIC(5,2),
     indirim_orani INT,
+    ek_bagaj_ucreti NUMERIC(10,2),
     odenen_fiyat NUMERIC(10,2),
     indirim_aciklamasi TEXT
 )
@@ -176,8 +198,19 @@ DECLARE
     v_kargo_uygun BOOLEAN;
     v_yolcu_uygun BOOLEAN;
     v_indirim INT;
+    v_ek_ucret NUMERIC(10,2) := 0.00;
+    v_bagaj_not TEXT := '';
     v_aciklama TEXT;
+    v_indirimli_bilet NUMERIC(10,2);
 BEGIN
+    IF p_beyan_bagaj_kg IS NULL OR p_beyan_bagaj_kg <= 0 THEN
+        RAISE EXCEPTION 'HATA: Beyan edilen bagaj ağırlığı 0''dan büyük olmalıdır.';
+    END IF;
+
+    IF p_beyan_bagaj_kg > 100 THEN
+        RAISE EXCEPTION 'HATA: 100 kg üzeri bagaj getirilmesine izin verilmemektedir! (Girilen: % kg)', p_beyan_bagaj_kg;
+    END IF;
+
     SELECT u.bilet_fiyati, u.mevcut_kargo_yuku_kg, a.max_kargo_kapasitesi_kg,
            u.mevcut_yolcu_sayisi, a.koltuk_kapasitesi
     INTO v_baz_fiyat, v_mevcut_yuk, v_max_kargo, v_mevcut_yolcu, v_koltuk_kap
@@ -200,22 +233,40 @@ BEGIN
         v_aciklama := format('%%30 İndirim (Kargo %%%s < %%50 ve Yolcu %%%s < %%50)', v_kargo_yuzde, v_yolcu_yuzde);
     ELSIF v_kargo_uygun THEN
         v_indirim := 20;
-        v_aciklama := format('%%20 İndirim (Kargo kapasitesi %%%s < %%50; Yolcu %%%s)', v_kargo_yuzde, v_yolcu_yuzde);
+        v_aciklama := format('%%20 İndirim (Kargo %%%s < %%50; Yolcu %%%s)', v_kargo_yuzde, v_yolcu_yuzde);
     ELSIF v_yolcu_uygun THEN
         v_indirim := 20;
-        v_aciklama := format('%%20 İndirim (Yolcu kapasitesi %%%s < %%50; Kargo %%%s)', v_yolcu_yuzde, v_kargo_yuzde);
+        v_aciklama := format('%%20 İndirim (Yolcu %%%s < %%50; Kargo %%%s)', v_yolcu_yuzde, v_kargo_yuzde);
     ELSE
         v_indirim := 0;
         v_aciklama := format('İndirim yok (Kargo %%%s ve Yolcu %%%s >= %%50)', v_kargo_yuzde, v_yolcu_yuzde);
     END IF;
+
+    -- Kademeli ekstra bagaj ücreti (40 kg standart üst sınır; 40-60:+2000, 60-80:+4000, 80-100:+6000)
+    IF p_beyan_bagaj_kg <= 40 THEN
+        v_ek_ucret := 0.00;
+        v_bagaj_not := 'Standart Bagaj (<=40 kg: +0 TL)';
+    ELSIF p_beyan_bagaj_kg <= 60 THEN
+        v_ek_ucret := 2000.00;
+        v_bagaj_not := format('Ek Bagaj (%s kg, 40-60 kg: +2000 TL)', p_beyan_bagaj_kg);
+    ELSIF p_beyan_bagaj_kg <= 80 THEN
+        v_ek_ucret := 4000.00;
+        v_bagaj_not := format('Ek Bagaj (%s kg, 60-80 kg: +4000 TL)', p_beyan_bagaj_kg);
+    ELSE
+        v_ek_ucret := 6000.00;
+        v_bagaj_not := format('Ek Bagaj (%s kg, 80-100 kg: +6000 TL)', p_beyan_bagaj_kg);
+    END IF;
+
+    v_indirimli_bilet := ROUND(v_baz_fiyat * (100 - v_indirim) / 100.0, 2);
 
     RETURN QUERY SELECT
         v_baz_fiyat,
         v_kargo_yuzde,
         v_yolcu_yuzde,
         v_indirim,
-        ROUND(v_baz_fiyat * (100 - v_indirim) / 100.0, 2),
-        v_aciklama;
+        v_ek_ucret,
+        v_indirimli_bilet + v_ek_ucret,
+        v_aciklama || ' | ' || v_bagaj_not;
 END;
 $$;
 
@@ -449,6 +500,10 @@ BEGIN
         RAISE EXCEPTION 'HATA: Bilet alırken beyan edilen bagaj ağırlığı 0''dan büyük olmalıdır.';
     END IF;
 
+    IF NEW.beyan_bagaj_kg > 100 THEN
+        RAISE EXCEPTION 'HATA: 100 kg üzeri bagaj getirilmesine izin verilmemektedir! (Beyan: % kg)', NEW.beyan_bagaj_kg;
+    END IF;
+
     IF NEW.bilet_durumu = 'ONAYLI' AND (
         TG_OP = 'INSERT'
         OR OLD.bilet_durumu <> 'ONAYLI'
@@ -480,17 +535,25 @@ BEGIN
             RAISE EXCEPTION 'HATA: Uçağın yolcu/koltuk kapasitesi (% koltuk) dolmuştur!', v_koltuk_kapasitesi;
         END IF;
 
-        -- Yeni bilet kesilirken veya başka uçuşa taşınırken dinamik fiyat ve indirim hesapla (FUNCTION çağrısı)
+        -- Yeni bilet kesilirken veya başka uçuşa taşınırken dinamik fiyat, indirim ve ek bagaj ücretini hesapla
         IF TG_OP = 'INSERT' OR OLD.ucus_id <> NEW.ucus_id THEN
-            SELECT * INTO v_fiyat FROM fn_bilet_fiyat_hesapla(NEW.ucus_id);
+            SELECT * INTO v_fiyat FROM fn_bilet_fiyat_hesapla(NEW.ucus_id, NEW.beyan_bagaj_kg);
             NEW.baz_fiyat := v_fiyat.baz_fiyat;
             NEW.indirim_orani := v_fiyat.indirim_orani;
+            NEW.ek_bagaj_ucreti := v_fiyat.ek_bagaj_ucreti;
             NEW.odenen_fiyat := v_fiyat.odenen_fiyat;
             NEW.indirim_aciklamasi := v_fiyat.indirim_aciklamasi;
         END IF;
     END IF;
 
     IF TG_OP = 'UPDATE' THEN
+        -- Biletin beyan bagaj ağırlığı değiştiyse ek bagaj ücretini ve toplam tutarı güncelle
+        IF OLD.beyan_bagaj_kg IS DISTINCT FROM NEW.beyan_bagaj_kg AND OLD.ucus_id = NEW.ucus_id THEN
+            SELECT * INTO v_fiyat FROM fn_bilet_fiyat_hesapla(NEW.ucus_id, NEW.beyan_bagaj_kg);
+            NEW.ek_bagaj_ucreti := v_fiyat.ek_bagaj_ucreti;
+            NEW.odenen_fiyat := ROUND(NEW.baz_fiyat * (100 - NEW.indirim_orani) / 100.0, 2) + v_fiyat.ek_bagaj_ucreti;
+            NEW.indirim_aciklamasi := v_fiyat.indirim_aciklamasi;
+        END IF;
         -- Biletin beyan edilen bagaj üst sınırı, mevcut aktif bagajlarının toplamının altına düşürülemez
         IF NEW.beyan_bagaj_kg < OLD.beyan_bagaj_kg THEN
             SELECT COALESCE(SUM(agirlik_kg), 0)

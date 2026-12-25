@@ -198,43 +198,49 @@ VALUES
     (NULL,                                                         '90123456789', 'Emre',   'Koç',     '0542 999 00 11', 'emre.koc@ornek.com')
 ON CONFLICT (tc_kimlik_no) DO NOTHING;
 
--- 6. BİLETLER (Beyan bagaj ağırlığı zorunlu; trigger + fn_bilet_fiyat_hesapla fiyatı ve indirimi otomatik hesaplar!)
+-- 6. BİLETLER (Her yolcu en fazla 100 kg beyan edebilir! 40-60:+2000, 60-80:+4000, 80-100:+6000 TL)
 INSERT INTO biletler (pnr_kodu, ucus_id, yolcu_id, koltuk_no, bilet_durumu, beyan_bagaj_kg)
 SELECT v.pnr, u.id, y.id, v.koltuk, 'ONAYLI', v.beyan
 FROM (VALUES
-    -- TK1981 (IST->LHR, 5000 TL, 2/189 yolcu, 60/2000 kg -> %30 indirim)
+    -- TK1981 (IST->LHR, 5000 TL, 2/189 yolcu, 93/2000 kg -> %30 indirim; 40 kg +0 TL ve 55 kg +2000 TL!)
     ('PNR2001', 'TK1981', '12345678901', '12A',  40.00::NUMERIC),
-    ('PNR2002', 'TK1981', '23456789012', '12B',  25.00::NUMERIC),
-    -- TK1821 (IST->CDG, 4000 TL -> %30 indirim)
+    ('PNR2002', 'TK1981', '23456789012', '12B',  55.00::NUMERIC),
+    -- TK1821 (IST->CDG, 4000 TL -> %30 indirim, 40 kg +0 TL)
     ('PNR2003', 'TK1821', '12345678901', '8C',   40.00::NUMERIC),
-    -- TK1587 (IST->FRA, 4000 TL, 3/70 yolcu, 490/500 kg %98 -> yeni bilette %20 indirim + 10 kg kalan!)
-    ('PNR2004', 'TK1587', '23456789012', '4A',  165.00::NUMERIC),
-    ('PNR2005', 'TK1587', '45678901234', '5B',  170.00::NUMERIC),
-    ('PNR2006', 'TK1587', '56789012345', '6C',  160.00::NUMERIC),
+    -- TK1587 (IST->FRA, 4000 TL, 5/70 yolcu <%50, 490/500 kg %98 -> yeni bilette %20 indirim + 10 kg kalan!)
+    ('PNR2004', 'TK1587', '23456789012', '4A',  100.00::NUMERIC),
+    ('PNR2005', 'TK1587', '45678901234', '5B',  100.00::NUMERIC),
+    ('PNR2006', 'TK1587', '56789012345', '6C',  100.00::NUMERIC),
+    ('PNR2024', 'TK1587', '67890123456', '7A',  100.00::NUMERIC),
+    ('PNR2025', 'TK1587', '78901234567', '7B',   90.00::NUMERIC),
     -- PC1143 (SAW->AMS, 3000 TL, 4/6 yolcu %66.7, 110/1200 kg -> yeni bilette %20 indirim!)
     ('PNR2007', 'PC1143', '12345678901', '1A',   30.00::NUMERIC),
     ('PNR2008', 'PC1143', '34567890123', '1B',   30.00::NUMERIC),
     ('PNR2009', 'PC1143', '67890123456', '2A',   25.00::NUMERIC),
     ('PNR2010', 'PC1143', '78901234567', '2B',   30.00::NUMERIC),
-    -- TK1865 (IST->FCO, 3000 TL, 4/6 yolcu %66.7, 450/450 kg %100 TAM DOLU -> %0 indirim + 0 kg kalan!)
-    ('PNR2011', 'TK1865', '67890123456', '1A',  120.00::NUMERIC),
-    ('PNR2012', 'TK1865', '78901234567', '1B',  115.00::NUMERIC),
-    ('PNR2013', 'TK1865', '89012345678', '2A',  110.00::NUMERIC),
-    ('PNR2014', 'TK1865', '90123456789', '2B',  105.00::NUMERIC),
+    -- TK1865 (IST->FCO, 3000 TL, 5/6 yolcu %83.3, 450/450 kg %100 TAM DOLU -> %0 indirim + 0 kg kalan!)
+    ('PNR2011', 'TK1865', '67890123456', '1A',   95.00::NUMERIC),
+    ('PNR2012', 'TK1865', '78901234567', '1B',   95.00::NUMERIC),
+    ('PNR2013', 'TK1865', '89012345678', '2A',   90.00::NUMERIC),
+    ('PNR2014', 'TK1865', '90123456789', '2B',   85.00::NUMERIC),
+    ('PNR2026', 'TK1865', '34567890123', '3A',   85.00::NUMERIC),
     -- PC1271 (ESB->VIE, 3000 TL, 4/6 yolcu %66.7, 320/500 kg %64 -> %0 indirim + 180 kg kalan!)
     ('PNR2015', 'PC1271', '34567890123', '1A',   80.00::NUMERIC),
     ('PNR2016', 'PC1271', '45678901234', '1B',   80.00::NUMERIC),
     ('PNR2017', 'PC1271', '89012345678', '2A',   80.00::NUMERIC),
     ('PNR2018', 'PC1271', '90123456789', '2B',   80.00::NUMERIC),
-    -- VF5020 (GZT->MUC, 4000 TL, 2/70 yolcu, 480/500 kg %96 -> yeni bilette %20 indirim + 20 kg kalan!)
-    ('PNR2019', 'VF5020', '45678901234', '2A',  250.00::NUMERIC),
-    ('PNR2020', 'VF5020', '56789012345', '2B',  230.00::NUMERIC),
-    -- TK0760 (IST->DXB, 6000 TL -> %30 indirim)
-    ('PNR2021', 'TK0760', '56789012345', '11A',  30.00::NUMERIC),
-    -- TK1857 (IST->MAD, 5000 TL -> %30 indirim)
+    -- VF5020 (GZT->MUC, 4000 TL, 5/70 yolcu <%50, 480/500 kg %96 -> yeni bilette %20 indirim + 20 kg kalan!)
+    ('PNR2019', 'VF5020', '45678901234', '2A',  100.00::NUMERIC),
+    ('PNR2020', 'VF5020', '56789012345', '2B',  100.00::NUMERIC),
+    ('PNR2027', 'VF5020', '12345678901', '3A',  100.00::NUMERIC),
+    ('PNR2028', 'VF5020', '23456789012', '3B',   90.00::NUMERIC),
+    ('PNR2029', 'VF5020', '89012345678', '4A',   90.00::NUMERIC),
+    -- TK0760 (IST->DXB, 6000 TL -> %30 indirim + 75 kg = +4000 TL ek bagaj örneği!)
+    ('PNR2021', 'TK0760', '56789012345', '11A',  75.00::NUMERIC),
+    -- TK1857 (IST->MAD, 5000 TL -> %30 indirim, 25 kg +0 TL)
     ('PNR2022', 'TK1857', '67890123456', '9D',   25.00::NUMERIC),
-    -- TK0001 (IST->JFK, 10000 TL -> %30 indirim)
-    ('PNR2023', 'TK0001', '78901234567', '10F',  40.00::NUMERIC)
+    -- TK0001 (IST->JFK, 10000 TL -> %30 indirim + 95 kg = +6000 TL ek bagaj örneği!)
+    ('PNR2023', 'TK0001', '78901234567', '10F',  95.00::NUMERIC)
 ) AS v(pnr, ucus_kodu, tc, koltuk, beyan)
 INNER JOIN ucuslar u ON u.ucus_kodu = v.ucus_kodu
 INNER JOIN yolcular y ON y.tc_kimlik_no = v.tc
@@ -244,45 +250,51 @@ WHERE NOT EXISTS (SELECT 1 FROM biletler b WHERE b.pnr_kodu = v.pnr)
       WHERE b.ucus_id = u.id AND b.koltuk_no = v.koltuk AND b.bilet_durumu = 'ONAYLI'
   );
 
--- 7. BAGAJLAR (Her biletin kabin + kabin altı toplamı [beyan-5, beyan] aralığında!)
+-- 7. BAGAJLAR (Her biletin kabin + kabin altı toplamı [beyan-5, beyan] aralığında ve max 100 kg!)
 INSERT INTO bagajlar (bilet_id, bagaj_etiket_no, agirlik_kg, bagaj_tipi, durum)
 SELECT b.id, v.etiket, v.agirlik, v.tip, v.durum
 FROM (VALUES
-    -- PNR2001 (TK1981, beyan=40 kg -> kabin 10 + kabin dışı 28 = 38 kg, [35-40] aralığında!)
+    -- PNR2001 (TK1981, beyan=40 kg -> 10 + 28 = 38 kg, [35-40] aralığında!)
     ('PNR2001', 'BGJ-2026-1001',  10.00::NUMERIC, 'KABIN',      'TESLIM_ALINDI'),
     ('PNR2001', 'BGJ-2026-1002',  28.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
-    -- PNR2002 (TK1981, beyan=25 kg -> 22 kg, [20-25] aralığında)
-    ('PNR2002', 'BGJ-2026-1003',  22.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
+    -- PNR2002 (TK1981, beyan=55 kg -> 53 kg, [50-55] aralığında, +2000 TL)
+    ('PNR2002', 'BGJ-2026-1003',  53.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     -- PNR2003 (TK1821, beyan=40 kg -> 8 + 30 = 38 kg)
     ('PNR2003', 'BGJ-2026-1004',   8.00::NUMERIC, 'KABIN',      'TESLIM_ALINDI'),
     ('PNR2003', 'BGJ-2026-1005',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
-    -- TK1587 (IST->FRA, max 500 kg -> 160 + 170 + 160 = 490.00 kg / %98 DOLU, kalan 10 kg!)
-    ('PNR2004', 'BGJ-2026-1006', 160.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
-    ('PNR2005', 'BGJ-2026-1007', 170.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
-    ('PNR2006', 'BGJ-2026-1008', 160.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    -- TK1587 (IST->FRA, max 500 kg -> 100+100+100+100+90 = 490.00 kg / %98 DOLU, kalan 10 kg!)
+    ('PNR2004', 'BGJ-2026-1006', 100.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    ('PNR2005', 'BGJ-2026-1007', 100.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    ('PNR2006', 'BGJ-2026-1008', 100.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    ('PNR2024', 'BGJ-2026-1027', 100.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    ('PNR2025', 'BGJ-2026-1028',  90.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
     -- PC1143 (SAW->AMS, max 1200 kg -> 28+28+24+30 = 110 kg / %9.2, Yolcu 4/6 = %66.7)
     ('PNR2007', 'BGJ-2026-1009',  28.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2008', 'BGJ-2026-1010',  28.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2009', 'BGJ-2026-1011',  24.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2010', 'BGJ-2026-1012',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
-    -- TK1865 (IST->FCO, max 450 kg -> 120+115+110+105 = 450.00 kg / %100 TAM DOLU, kalan 0 kg!)
-    ('PNR2011', 'BGJ-2026-1013', 120.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
-    ('PNR2012', 'BGJ-2026-1014', 115.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
-    ('PNR2013', 'BGJ-2026-1015', 110.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
-    ('PNR2014', 'BGJ-2026-1016', 105.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    -- TK1865 (IST->FCO, max 450 kg -> 95+95+90+85+85 = 450.00 kg / %100 TAM DOLU, kalan 0 kg!)
+    ('PNR2011', 'BGJ-2026-1013',  95.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    ('PNR2012', 'BGJ-2026-1014',  95.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    ('PNR2013', 'BGJ-2026-1015',  90.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    ('PNR2014', 'BGJ-2026-1016',  85.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    ('PNR2026', 'BGJ-2026-1029',  85.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
     -- PC1271 (ESB->VIE, max 500 kg -> 80*4 = 320.00 kg / %64, Yolcu 4/6 = %66.7 -> %0 İNDİRİM!)
     ('PNR2015', 'BGJ-2026-1017',  80.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
     ('PNR2016', 'BGJ-2026-1018',  80.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
     ('PNR2017', 'BGJ-2026-1019',  80.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
     ('PNR2018', 'BGJ-2026-1020',  80.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
-    -- VF5020 (GZT->MUC, max 500 kg -> 250+230 = 480.00 kg / %96 DOLU, kalan 20 kg!)
-    ('PNR2019', 'BGJ-2026-1021', 250.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
-    ('PNR2020', 'BGJ-2026-1022', 230.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
-    -- TK0760, TK1857, TK0001
-    ('PNR2021', 'BGJ-2026-1023',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
+    -- VF5020 (GZT->MUC, max 500 kg -> 100+100+100+90+90 = 480.00 kg / %96 DOLU, kalan 20 kg!)
+    ('PNR2019', 'BGJ-2026-1021', 100.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    ('PNR2020', 'BGJ-2026-1022', 100.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    ('PNR2027', 'BGJ-2026-1030', 100.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    ('PNR2028', 'BGJ-2026-1031',  90.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    ('PNR2029', 'BGJ-2026-1032',  90.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
+    -- TK0760 (75 kg -> +4000 TL), TK1857 (25 kg -> +0 TL), TK0001 (95 kg -> +6000 TL)
+    ('PNR2021', 'BGJ-2026-1023',  72.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2022', 'BGJ-2026-1024',  25.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2023', 'BGJ-2026-1025',  10.00::NUMERIC, 'KABIN',      'TESLIM_ALINDI'),
-    ('PNR2023', 'BGJ-2026-1026',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI')
+    ('PNR2023', 'BGJ-2026-1026',  82.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI')
 ) AS v(pnr, etiket, agirlik, tip, durum)
 INNER JOIN biletler b ON b.pnr_kodu = v.pnr
 WHERE b.bilet_durumu = 'ONAYLI'

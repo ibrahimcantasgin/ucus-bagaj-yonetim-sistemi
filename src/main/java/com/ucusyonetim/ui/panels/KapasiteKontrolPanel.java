@@ -233,20 +233,29 @@ public class KapasiteKontrolPanel extends JPanel {
             JOptionPane.showMessageDialog(this, "Lütfen bir uçuş seçin.", "Uyarı", JOptionPane.WARNING_MESSAGE);
             return;
         }
+        BigDecimal beyanAgirlik;
         try {
-            BiletDAO.FiyatOnizleme f = biletDAO.fiyatOnizlemeGetir(ucus.getId());
+            beyanAgirlik = new BigDecimal(txtTestAgirlik.getText().trim().replace(',', '.'));
+        } catch (NumberFormatException ex) {
+            beyanAgirlik = new BigDecimal("40.00");
+        }
+        try {
+            BiletDAO.FiyatOnizleme f = biletDAO.fiyatOnizlemeGetir(ucus.getId(), beyanAgirlik);
             if (f != null) {
-                String ozet = String.format("Baz: %s TL -> Ödenecek: %s TL (%%%d İndirim) | %s",
-                        f.getBazFiyat(), f.getOdenenFiyat(), f.getIndirimOrani(), f.getIndirimAciklamasi());
+                String ozet = String.format("Baz: %s TL | Ek Bagaj: +%s TL -> TOPLAM: %s TL (%%%d İndirim) | %s",
+                        f.getBazFiyat(), f.getEkBagajUcreti(), f.getOdenenFiyat(), f.getIndirimOrani(), f.getIndirimAciklamasi());
+                lblFiyatSonuc.setForeground(new Color(0, 102, 51));
                 lblFiyatSonuc.setText(ozet);
-                txtLog.append(String.format("SELECT * FROM fn_bilet_fiyat_hesapla(%d [%s]) => %s%n",
-                        ucus.getId(), ucus.getUcusKodu(), ozet));
+                txtLog.append(String.format("SELECT * FROM fn_bilet_fiyat_hesapla(%d [%s], %s kg) => %s%n",
+                        ucus.getId(), ucus.getUcusKodu(), beyanAgirlik, ozet));
                 txtLog.setCaretPosition(txtLog.getDocument().getLength());
             }
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(this,
-                    "SQL Function çalıştırılırken hata oluştu:\n" + ex.getMessage(),
-                    "Hata", JOptionPane.ERROR_MESSAGE);
+            lblFiyatSonuc.setForeground(new Color(185, 28, 28));
+            lblFiyatSonuc.setText(ex.getMessage());
+            txtLog.append(String.format("SELECT * FROM fn_bilet_fiyat_hesapla(%d [%s], %s kg) => HATA: %s%n",
+                    ucus.getId(), ucus.getUcusKodu(), beyanAgirlik, ex.getMessage()));
+            txtLog.setCaretPosition(txtLog.getDocument().getLength());
         }
     }
 }

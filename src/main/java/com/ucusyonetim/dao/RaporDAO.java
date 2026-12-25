@@ -89,7 +89,7 @@ public class RaporDAO {
         String[] kolonlar = {
                 "Uçuş Kodu", "Güzergah", "PNR", "Yolcu",
                 "Koltuk", "Beyan Aralığı (kg)", "Bagaj Toplamı (kg)",
-                "İndirim (%)", "Ödenen Fiyat (TL)", "Durum"
+                "İndirim (%)", "Ek Bagaj (TL)", "Ödenen (TL)", "Durum"
         };
 
         String sql =
@@ -102,6 +102,7 @@ public class RaporDAO {
                 "       b.beyan_bagaj_kg, " +
                 "       COALESCE(SUM(bg.agirlik_kg), 0) AS toplam_agirlik, " +
                 "       b.indirim_orani, " +
+                "       b.ek_bagaj_ucreti, " +
                 "       b.odenen_fiyat, " +
                 "       b.bilet_durumu " +
                 "FROM biletler b " +
@@ -112,7 +113,7 @@ public class RaporDAO {
                 "LEFT JOIN bagajlar bg ON bg.bilet_id = b.id AND bg.durum <> 'IPTAL' " +
                 (ucusId != null ? "WHERE u.id = ? " : "") +
                 "GROUP BY u.ucus_kodu, hk.iata_kodu, hv.iata_kodu, b.pnr_kodu, y.ad, y.soyad, " +
-                "         b.koltuk_no, b.beyan_bagaj_kg, b.indirim_orani, b.odenen_fiyat, b.bilet_durumu " +
+                "         b.koltuk_no, b.beyan_bagaj_kg, b.indirim_orani, b.ek_bagaj_ucreti, b.odenen_fiyat, b.bilet_durumu " +
                 "ORDER BY u.ucus_kodu, b.koltuk_no";
 
         List<Object[]> satirlar = new ArrayList<>();
@@ -132,6 +133,7 @@ public class RaporDAO {
                             rs.getBigDecimal("min_beyan") + " - " + rs.getBigDecimal("beyan_bagaj_kg"),
                             rs.getBigDecimal("toplam_agirlik"),
                             "%" + rs.getInt("indirim_orani"),
+                            "+" + rs.getBigDecimal("ek_bagaj_ucreti") + " TL",
                             rs.getBigDecimal("odenen_fiyat") + " TL",
                             rs.getString("bilet_durumu")
                     });

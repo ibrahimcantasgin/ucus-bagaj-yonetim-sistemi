@@ -129,16 +129,19 @@ public class PassengerDashboardFrame extends JFrame {
         panel.setBorder(new EmptyBorder(12, 12, 12, 12));
 
         JPanel islemPanel = new JPanel(new BorderLayout(8, 6));
-        islemPanel.setBorder(BorderFactory.createTitledBorder("Seçili Uçuşa Bilet Al (Beyan Bagaj Aralığı: [Beyan - 5, Beyan] kg) & Uçuş Ara"));
+        islemPanel.setBorder(BorderFactory.createTitledBorder(
+                "Bilet Al (<=40kg:+0 | 40-60:+2000 | 60-80:+4000 | 80-100:+6000 TL | >100kg YASAK) & Uçuş Ara"));
 
-        JPanel biletSolPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
-        biletSolPanel.add(new JLabel("Koltuk (örn: 15A):"));
+        JPanel biletSolPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        biletSolPanel.add(new JLabel("Koltuk:"));
         biletSolPanel.add(txtYeniKoltuk);
         biletSolPanel.add(new JLabel("Beyan Bagaj (kg):"));
         txtBeyanBagaj.setText("40");
         biletSolPanel.add(txtBeyanBagaj);
+        JButton btnFiyatHesapla = new JButton("Fiyat Gör");
         JButton btnBiletOlustur = new JButton("Seçili Uçuşa Bilet Al");
         JButton btnYenile = new JButton("Yenile");
+        biletSolPanel.add(btnFiyatHesapla);
         biletSolPanel.add(btnBiletOlustur);
         biletSolPanel.add(btnYenile);
 
@@ -183,6 +186,8 @@ public class PassengerDashboardFrame extends JFrame {
         });
         panel.add(new JScrollPane(ucusTable), BorderLayout.CENTER);
 
+        btnFiyatHesapla.addActionListener(e -> seciliUcusIndirimGoster());
+        txtBeyanBagaj.addActionListener(e -> seciliUcusIndirimGoster());
         btnBiletOlustur.addActionListener(e -> yeniBiletOlustur());
         btnYenile.addActionListener(e -> aktifUcuslariYukle());
         btnUcusAra.addActionListener(e -> aktifUcuslariYukle());
@@ -204,9 +209,9 @@ public class PassengerDashboardFrame extends JFrame {
         panel.add(butonPanel, BorderLayout.NORTH);
 
         biletTableModel = new DefaultTableModel(new String[]{
-                "Bilet ID", "PNR", "Uçuş", "Güzergah", "Koltuk",
-                "Beyan Aralığı (kg)", "Mevcut Bagaj (kg)",
-                "Baz Fiyat", "İndirim", "Ödenen Fiyat", "İndirim Nedeni", "Durum"
+                "ID", "PNR", "Uçuş", "Güzergah", "Koltuk",
+                "Beyan Aralığı (kg)", "Mevcut Bagaj",
+                "Baz Fiyat", "İndirim", "Ek Bagaj", "Ödenen", "Açıklama", "Durum"
         }, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -348,6 +353,7 @@ public class PassengerDashboardFrame extends JFrame {
                         b.getMevcutBagajToplamKg() + " kg",
                         b.getBazFiyat() + " TL",
                         "%" + b.getIndirimOrani(),
+                        "+" + b.getEkBagajUcreti() + " TL",
                         b.getOdenenFiyat() + " TL",
                         b.getIndirimAciklamasi(),
                         b.getBiletDurumu()
@@ -405,6 +411,10 @@ public class PassengerDashboardFrame extends JFrame {
                 uyariGoster("Bilet alırken kaç kg bagajla geleceğinizi (0'dan büyük) bildirmek zorundasınız (örn: 40).");
                 return;
             }
+            if (beyanKg.compareTo(new BigDecimal("100")) > 0) {
+                uyariGoster("100 kg üzeri bagaj getirilmesine izin verilmemektedir! (En fazla 100 kg beyan edebilirsiniz.)");
+                return;
+            }
         } catch (NumberFormatException ex) {
             uyariGoster("Lütfen geçerli bir beyan bagaj ağırlığı (kg) girin (örn: 40).");
             return;
@@ -432,8 +442,10 @@ public class PassengerDashboardFrame extends JFrame {
                             "Beyan Edilen Bagaj: " + olusan.getBeyanBagajKg() + " kg\n" +
                             "İzin Verilen Toplam (Kabin + Kabin Altı): " + olusan.getBagajAraligiMetni() + "\n\n" +
                             "Baz Fiyat: " + olusan.getBazFiyat() + " TL\n" +
-                            "İndirim: %" + olusan.getIndirimOrani() + " (" + olusan.getIndirimAciklamasi() + ")\n" +
-                            "Ödenecek Tutar: " + olusan.getOdenenFiyat() + " TL",
+                            "Kapasite İndirimi: %" + olusan.getIndirimOrani() + "\n" +
+                            "Ek Bagaj Ücreti: +" + olusan.getEkBagajUcreti() + " TL\n" +
+                            "Detay: " + olusan.getIndirimAciklamasi() + "\n" +
+                            "Ödenecek Toplam Tutar: " + olusan.getOdenenFiyat() + " TL",
                     "Bilet Oluşturuldu", JOptionPane.INFORMATION_MESSAGE);
         } catch (SQLException ex) {
             hataGoster("Bilet oluşturulamadı:\n" + ex.getMessage());
@@ -443,22 +455,31 @@ public class PassengerDashboardFrame extends JFrame {
     private void seciliUcusIndirimGoster() {
         int row = ucusTable.getSelectedRow();
         if (row < 0 || row >= aktifUcusListesi.size()) {
-            lblIndirimOnizleme.setText("İndirim ve fiyat önizlemesi için tablodan bir uçuş seçin.");
+            lblIndirimOnizleme.setText("İndirim ve ek bagaj önizlemesi için tablodan bir uçuş seçin.");
             return;
         }
         Ucus u = aktifUcusListesi.get(row);
+        BigDecimal beyanKg;
         try {
-            BiletDAO.FiyatOnizleme f = biletDAO.fiyatOnizlemeGetir(u.getId());
+            beyanKg = new BigDecimal(txtBeyanBagaj.getText().trim().replace(',', '.'));
+        } catch (NumberFormatException ex) {
+            lblIndirimOnizleme.setForeground(new Color(185, 28, 28));
+            lblIndirimOnizleme.setText("Geçerli bir beyan bagaj ağırlığı girin (örn: 40, 55, 75, 95).");
+            return;
+        }
+        try {
+            BiletDAO.FiyatOnizleme f = biletDAO.fiyatOnizlemeGetir(u.getId(), beyanKg);
             if (f != null) {
                 lblIndirimOnizleme.setText(String.format(
-                        "%s (%s -> %s) | Baz: %s TL -> İndirimli: %s TL | %s",
+                        "%s (%s -> %s) | Baz: %s TL | Ek Bagaj: +%s TL -> TOPLAM: %s TL | %s",
                         u.getUcusKodu(), u.getKalkisIata(), u.getVarisIata(),
-                        f.getBazFiyat(), f.getOdenenFiyat(), f.getIndirimAciklamasi()
+                        f.getBazFiyat(), f.getEkBagajUcreti(), f.getOdenenFiyat(), f.getIndirimAciklamasi()
                 ));
                 lblIndirimOnizleme.setForeground(f.getIndirimOrani() > 0 ? new Color(0, 115, 55) : new Color(150, 75, 0));
             }
         } catch (SQLException ex) {
-            lblIndirimOnizleme.setText("Fiyat hesaplanamadı: " + ex.getMessage());
+            lblIndirimOnizleme.setForeground(new Color(185, 28, 28));
+            lblIndirimOnizleme.setText(ex.getMessage());
         }
     }
 

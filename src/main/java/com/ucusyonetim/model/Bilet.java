@@ -12,6 +12,7 @@ public class Bilet {
     private BigDecimal beyanBagajKg;
     private BigDecimal bazFiyat;
     private int indirimOrani;
+    private BigDecimal ekBagajUcreti;
     private BigDecimal odenenFiyat;
     private String indirimAciklamasi;
 
@@ -110,6 +111,14 @@ public class Bilet {
 
     public void setIndirimOrani(int indirimOrani) {
         this.indirimOrani = indirimOrani;
+    }
+
+    public BigDecimal getEkBagajUcreti() {
+        return ekBagajUcreti;
+    }
+
+    public void setEkBagajUcreti(BigDecimal ekBagajUcreti) {
+        this.ekBagajUcreti = ekBagajUcreti;
     }
 
     public BigDecimal getOdenenFiyat() {
