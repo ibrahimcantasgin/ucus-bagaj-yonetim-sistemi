@@ -30,7 +30,9 @@ public class BiletPanel extends JPanel {
     private final JComboBox<Ucus> cmbUcus = new JComboBox<>();
     private final JComboBox<Yolcu> cmbYolcu = new JComboBox<>();
     private final JTextField txtKoltukNo = new JTextField(8);
+    private final JTextField txtBeyanBagaj = new JTextField(8);
     private final JComboBox<String> cmbDurum = new JComboBox<>(new String[]{"ONAYLI", "IPTAL"});
+    private final JLabel lblFiyatOnizleme = new JLabel("Dinamik Fiyat (Function): Uçuş seçiniz...");
     private final JTextField txtArama = new JTextField(16);
 
     private List<Bilet> biletListesi = new ArrayList<>();
@@ -64,23 +66,34 @@ public class BiletPanel extends JPanel {
 
         gbc.gridx = 2; gbc.weightx = 0;
         formPanel.add(new JLabel("Koltuk No:"), gbc);
-        gbc.gridx = 3; gbc.weightx = 0.15;
+        gbc.gridx = 3; gbc.weightx = 0.12;
         formPanel.add(txtKoltukNo, gbc);
 
         gbc.gridx = 4; gbc.weightx = 0;
-        formPanel.add(new JLabel("Bilet Durumu:"), gbc);
-        gbc.gridx = 5; gbc.weightx = 0.2;
+        formPanel.add(new JLabel("Beyan Bagaj (kg):"), gbc);
+        gbc.gridx = 5; gbc.weightx = 0.12;
+        txtBeyanBagaj.setText("25");
+        formPanel.add(txtBeyanBagaj, gbc);
+
+        gbc.gridx = 6; gbc.weightx = 0;
+        formPanel.add(new JLabel("Durum:"), gbc);
+        gbc.gridx = 7; gbc.weightx = 0.15;
         formPanel.add(cmbDurum, gbc);
 
         gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0;
         formPanel.add(new JLabel("Uçuş:"), gbc);
-        gbc.gridx = 1; gbc.gridwidth = 2; gbc.weightx = 0.45;
+        gbc.gridx = 1; gbc.gridwidth = 3; gbc.weightx = 0.5;
         formPanel.add(cmbUcus, gbc);
 
-        gbc.gridx = 3; gbc.gridwidth = 1; gbc.weightx = 0;
+        gbc.gridx = 4; gbc.gridwidth = 1; gbc.weightx = 0;
         formPanel.add(new JLabel("Yolcu:"), gbc);
-        gbc.gridx = 4; gbc.gridwidth = 2; gbc.weightx = 0.45;
+        gbc.gridx = 5; gbc.gridwidth = 3; gbc.weightx = 0.45;
         formPanel.add(cmbYolcu, gbc);
+
+        gbc.gridx = 0; gbc.gridy = 2; gbc.gridwidth = 8; gbc.weightx = 1.0;
+        lblFiyatOnizleme.setFont(lblFiyatOnizleme.getFont().deriveFont(Font.BOLD, 12f));
+        lblFiyatOnizleme.setForeground(new Color(0, 102, 51));
+        formPanel.add(lblFiyatOnizleme, gbc);
 
         // Buton Paneli
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
@@ -115,7 +128,8 @@ public class BiletPanel extends JPanel {
 
         // Tablo
         tableModel = new DefaultTableModel(
-                new String[]{"ID", "PNR Kodu", "Uçuş Kodu", "Güzergah", "Yolcu Ad Soyad", "TC Kimlik No", "Koltuk No", "Bilet Durumu"}, 0) {
+                new String[]{"ID", "PNR", "Uçuş", "Güzergah", "Yolcu", "Koltuk",
+                        "Beyan Aralığı (kg)", "Bagaj Toplam", "Baz Fiyat", "İndirim", "Ödenen Fiyat", "İndirim Nedeni", "Durum"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -133,6 +147,7 @@ public class BiletPanel extends JPanel {
         add(new JScrollPane(table), BorderLayout.CENTER);
 
         btnPnrUret.addActionListener(e -> txtPnr.setText(rastgelePnrUret()));
+        cmbUcus.addActionListener(e -> fiyatOnizlemeGuncelle());
         btnEkle.addActionListener(e -> ekle());
         btnGuncelle.addActionListener(e -> guncelle());
         btnSil.addActionListener(e -> sil());
@@ -164,9 +179,17 @@ public class BiletPanel extends JPanel {
             for (Bilet b : biletListesi) {
                 tableModel.addRow(new Object[]{
                         b.getId(), b.getPnrKodu(), b.getUcusKodu(), b.getGuzergah(),
-                        b.getYolcuAdSoyad(), b.getYolcuTc(), b.getKoltukNo(), b.getBiletDurumu()
+                        b.getYolcuAdSoyad(), b.getKoltukNo(),
+                        b.getBagajAraligiMetni(),
+                        b.getMevcutBagajToplamKg() + " kg",
+                        b.getBazFiyat() + " TL",
+                        "%" + b.getIndirimOrani(),
+                        b.getOdenenFiyat() + " TL",
+                        b.getIndirimAciklamasi(),
+                        b.getBiletDurumu()
                 });
             }
+            fiyatOnizlemeGuncelle();
         } catch (SQLException ex) {
             hataGoster("Biletler yüklenirken hata oluştu:\n" + ex.getMessage());
         }
@@ -179,6 +202,7 @@ public class BiletPanel extends JPanel {
             seciliId = b.getId();
             txtPnr.setText(b.getPnrKodu());
             txtKoltukNo.setText(b.getKoltukNo());
+            txtBeyanBagaj.setText(b.getBeyanBagajKg() != null ? b.getBeyanBagajKg().toPlainString() : "20");
             cmbDurum.setSelectedItem(b.getBiletDurumu());
             ucusSec(b.getUcusId());
             yolcuSec(b.getYolcuId());
@@ -209,13 +233,39 @@ public class BiletPanel extends JPanel {
             return;
         }
         try {
-            biletDAO.ekle(b);
+            Bilet olusan = biletDAO.ekle(b);
             verileriYukle();
             formuTemizle();
             degisikligiBildir();
-            JOptionPane.showMessageDialog(this, "Bilet başarıyla eklendi.", "Bilgi", JOptionPane.INFORMATION_MESSAGE);
+            JOptionPane.showMessageDialog(this,
+                    "Bilet başarıyla eklendi!\n" +
+                            "Beyan Bagaj Aralığı (Kabin + Kabin Altı): " + olusan.getBagajAraligiMetni() + "\n" +
+                            "Baz Fiyat: " + olusan.getBazFiyat() + " TL\n" +
+                            "Uygulanan İndirim: %" + olusan.getIndirimOrani() + " — " + olusan.getIndirimAciklamasi() + "\n" +
+                            "Ödenen Nihai Fiyat: " + olusan.getOdenenFiyat() + " TL",
+                    "Bilet Oluşturuldu", JOptionPane.INFORMATION_MESSAGE);
         } catch (SQLException ex) {
             hataGoster("Bilet eklenemedi:\n" + ex.getMessage());
+        }
+    }
+
+    private void fiyatOnizlemeGuncelle() {
+        Ucus secili = (Ucus) cmbUcus.getSelectedItem();
+        if (secili == null) {
+            lblFiyatOnizleme.setText("Dinamik Fiyat (Function): Uçuş seçiniz...");
+            return;
+        }
+        try {
+            BiletDAO.FiyatOnizleme f = biletDAO.fiyatOnizlemeGetir(secili.getId());
+            if (f != null) {
+                lblFiyatOnizleme.setText(String.format(
+                        "Anlık Fiyat (fn_bilet_fiyat_hesapla): Baz %s TL -> Ödenecek %s TL  |  %s",
+                        f.getBazFiyat(), f.getOdenenFiyat(), f.getIndirimAciklamasi()
+                ));
+                lblFiyatOnizleme.setForeground(f.getIndirimOrani() > 0 ? new Color(0, 115, 55) : new Color(130, 80, 0));
+            }
+        } catch (SQLException ex) {
+            lblFiyatOnizleme.setText("Fiyat önizleme alınamadı: " + ex.getMessage());
         }
     }
 
@@ -279,6 +329,18 @@ public class BiletPanel extends JPanel {
             return null;
         }
 
+        java.math.BigDecimal beyanKg;
+        try {
+            beyanKg = new java.math.BigDecimal(txtBeyanBagaj.getText().trim().replace(',', '.'));
+            if (beyanKg.compareTo(java.math.BigDecimal.ZERO) <= 0) {
+                uyariGoster("Beyan edilen bagaj ağırlığı 0'dan büyük olmalıdır (örn: 40).");
+                return null;
+            }
+        } catch (NumberFormatException ex) {
+            uyariGoster("Lütfen geçerli bir beyan bagaj ağırlığı (kg) girin (örn: 40).");
+            return null;
+        }
+
         Bilet b = new Bilet();
         if (guncelleme) {
             b.setId(seciliId);
@@ -288,6 +350,7 @@ public class BiletPanel extends JPanel {
         b.setYolcuId(yolcu.getId());
         b.setKoltukNo(koltuk);
         b.setBiletDurumu(durum);
+        b.setBeyanBagajKg(beyanKg);
         return b;
     }
 
@@ -305,6 +368,7 @@ public class BiletPanel extends JPanel {
         seciliId = null;
         txtPnr.setText("");
         txtKoltukNo.setText("");
+        txtBeyanBagaj.setText("25");
         cmbDurum.setSelectedIndex(0);
         table.clearSelection();
     }

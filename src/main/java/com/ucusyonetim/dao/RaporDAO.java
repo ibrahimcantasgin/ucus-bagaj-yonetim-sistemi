@@ -34,29 +34,30 @@ public class RaporDAO {
     }
 
     /**
-     * Rapor 1: Uçuş Bazlı Kargo Doluluk Oranları
+     * Rapor 1: Uçuş Bazlı Yolcu ve Kargo Doluluk Oranları (+ Dinamik İndirim Fonksiyonu)
      */
     public RaporSonucu ucusBazliKargoDolulukRaporu() throws SQLException {
         String[] kolonlar = {
-                "Uçuş Kodu", "Güzergah", "Uçak (Kuyruk / Model)",
-                "Mevcut Yük (kg)", "Max Kapasite (kg)", "Kalan Kapasite (kg)",
-                "Doluluk Oranı (%)", "Durum"
+                "Uçuş Kodu", "Güzergah", "Uçak",
+                "Yolcu (Doluluk)", "Kargo (Doluluk)",
+                "Baz Fiyat (TL)", "Anlık İndirim (Function)", "İndirimli Fiyat (TL)", "Durum"
         };
 
         String sql =
                 "SELECT u.ucus_kodu, " +
                 "       (hk.iata_kodu || ' (' || hk.sehir || ') -> ' || hv.iata_kodu || ' (' || hv.sehir || ')') AS guzergah, " +
                 "       (a.kuyruk_no || ' - ' || a.model) AS ucak_bilgi, " +
-                "       u.mevcut_kargo_yuku_kg, " +
-                "       a.max_kargo_kapasitesi_kg, " +
-                "       (a.max_kargo_kapasitesi_kg - u.mevcut_kargo_yuku_kg) AS kalan_kapasite, " +
-                "       ROUND((u.mevcut_kargo_yuku_kg / a.max_kargo_kapasitesi_kg) * 100, 2) AS doluluk_orani, " +
+                "       u.mevcut_yolcu_sayisi, a.koltuk_kapasitesi, " +
+                "       u.mevcut_kargo_yuku_kg, a.max_kargo_kapasitesi_kg, " +
+                "       f.baz_fiyat, f.kargo_doluluk_yuzde, f.yolcu_doluluk_yuzde, " +
+                "       f.indirim_orani, f.odenen_fiyat, f.indirim_aciklamasi, " +
                 "       u.durum " +
                 "FROM ucuslar u " +
                 "INNER JOIN ucaklar a ON u.ucak_id = a.id " +
                 "INNER JOIN havalimanlari hk ON u.kalkis_havalimani_id = hk.id " +
                 "INNER JOIN havalimanlari hv ON u.varis_havalimani_id = hv.id " +
-                "ORDER BY doluluk_orani DESC, u.ucus_kodu";
+                "CROSS JOIN LATERAL fn_bilet_fiyat_hesapla(u.id) f " +
+                "ORDER BY f.kargo_doluluk_yuzde DESC, u.ucus_kodu";
 
         List<Object[]> satirlar = new ArrayList<>();
         try (Connection conn = DatabaseConnection.getConnection();
@@ -67,10 +68,13 @@ public class RaporDAO {
                         rs.getString("ucus_kodu"),
                         rs.getString("guzergah"),
                         rs.getString("ucak_bilgi"),
-                        rs.getBigDecimal("mevcut_kargo_yuku_kg"),
-                        rs.getBigDecimal("max_kargo_kapasitesi_kg"),
-                        rs.getBigDecimal("kalan_kapasite"),
-                        rs.getBigDecimal("doluluk_orani") + " %",
+                        rs.getInt("mevcut_yolcu_sayisi") + " / " + rs.getInt("koltuk_kapasitesi")
+                                + " (%" + rs.getBigDecimal("yolcu_doluluk_yuzde") + ")",
+                        rs.getBigDecimal("mevcut_kargo_yuku_kg") + " / " + rs.getBigDecimal("max_kargo_kapasitesi_kg")
+                                + " kg (%" + rs.getBigDecimal("kargo_doluluk_yuzde") + ")",
+                        rs.getBigDecimal("baz_fiyat") + " TL",
+                        "%" + rs.getInt("indirim_orani") + " — " + rs.getString("indirim_aciklamasi"),
+                        rs.getBigDecimal("odenen_fiyat") + " TL",
                         rs.getString("durum")
                 });
             }
@@ -79,13 +83,13 @@ public class RaporDAO {
     }
 
     /**
-     * Rapor 2: Uçuşa Göre Yolcu ve Bagaj Listesi
+     * Rapor 2: Uçuşa Göre Yolcu, Beyan Bagaj ve Dinamik Bilet Fiyat Listesi
      */
     public RaporSonucu ucusaGoreYolcuVeBagajListesi(Integer ucusId) throws SQLException {
         String[] kolonlar = {
-                "Uçuş Kodu", "Güzergah", "PNR Kodu", "Yolcu Ad Soyad",
-                "TC Kimlik No", "Koltuk", "Bilet Durumu",
-                "Bagaj Sayısı", "Toplam Ağırlık (kg)"
+                "Uçuş Kodu", "Güzergah", "PNR", "Yolcu",
+                "Koltuk", "Beyan Aralığı (kg)", "Bagaj Toplamı (kg)",
+                "İndirim (%)", "Ödenen Fiyat (TL)", "Durum"
         };
 
         String sql =
@@ -93,11 +97,13 @@ public class RaporDAO {
                 "       (hk.iata_kodu || ' -> ' || hv.iata_kodu) AS guzergah, " +
                 "       b.pnr_kodu, " +
                 "       (y.ad || ' ' || y.soyad) AS yolcu_ad_soyad, " +
-                "       y.tc_kimlik_no, " +
                 "       b.koltuk_no, " +
-                "       b.bilet_durumu, " +
-                "       COUNT(bg.id) AS bagaj_sayisi, " +
-                "       COALESCE(SUM(bg.agirlik_kg), 0) AS toplam_agirlik " +
+                "       GREATEST(0, b.beyan_bagaj_kg - 5) AS min_beyan, " +
+                "       b.beyan_bagaj_kg, " +
+                "       COALESCE(SUM(bg.agirlik_kg), 0) AS toplam_agirlik, " +
+                "       b.indirim_orani, " +
+                "       b.odenen_fiyat, " +
+                "       b.bilet_durumu " +
                 "FROM biletler b " +
                 "INNER JOIN ucuslar u ON b.ucus_id = u.id " +
                 "INNER JOIN havalimanlari hk ON u.kalkis_havalimani_id = hk.id " +
@@ -105,7 +111,8 @@ public class RaporDAO {
                 "INNER JOIN yolcular y ON b.yolcu_id = y.id " +
                 "LEFT JOIN bagajlar bg ON bg.bilet_id = b.id AND bg.durum <> 'IPTAL' " +
                 (ucusId != null ? "WHERE u.id = ? " : "") +
-                "GROUP BY u.ucus_kodu, hk.iata_kodu, hv.iata_kodu, b.pnr_kodu, y.ad, y.soyad, y.tc_kimlik_no, b.koltuk_no, b.bilet_durumu " +
+                "GROUP BY u.ucus_kodu, hk.iata_kodu, hv.iata_kodu, b.pnr_kodu, y.ad, y.soyad, " +
+                "         b.koltuk_no, b.beyan_bagaj_kg, b.indirim_orani, b.odenen_fiyat, b.bilet_durumu " +
                 "ORDER BY u.ucus_kodu, b.koltuk_no";
 
         List<Object[]> satirlar = new ArrayList<>();
@@ -121,11 +128,12 @@ public class RaporDAO {
                             rs.getString("guzergah"),
                             rs.getString("pnr_kodu"),
                             rs.getString("yolcu_ad_soyad"),
-                            rs.getString("tc_kimlik_no"),
                             rs.getString("koltuk_no"),
-                            rs.getString("bilet_durumu"),
-                            rs.getInt("bagaj_sayisi"),
-                            rs.getBigDecimal("toplam_agirlik")
+                            rs.getBigDecimal("min_beyan") + " - " + rs.getBigDecimal("beyan_bagaj_kg"),
+                            rs.getBigDecimal("toplam_agirlik"),
+                            "%" + rs.getInt("indirim_orani"),
+                            rs.getBigDecimal("odenen_fiyat") + " TL",
+                            rs.getString("bilet_durumu")
                     });
                 }
             }

@@ -31,7 +31,7 @@ public class AdminDashboardFrame extends JFrame {
     private final RaporPanel raporPanel;
 
     public AdminDashboardFrame(Kullanici kullanici) {
-        setTitle("İç Hatlar Uçuş Operasyon ve Bagaj Yönetim Sistemi — Kontrol Görevlisi Paneli");
+        setTitle("Uluslararası Uçuş Operasyon ve Bagaj Yönetim Sistemi — Kontrol Görevlisi Paneli");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1240, 760);
         setMinimumSize(new Dimension(1024, 650));
@@ -44,7 +44,7 @@ public class AdminDashboardFrame extends JFrame {
         topBar.setBorder(new EmptyBorder(10, 16, 10, 16));
         topBar.setBackground(new Color(240, 244, 248));
 
-        JLabel lblBaslik = new JLabel("İç Hatlar Uçuş Operasyon ve Bagaj Yönetimi");
+        JLabel lblBaslik = new JLabel("Uluslararası Uçuş Operasyon ve Bagaj Yönetimi");
         lblBaslik.setFont(lblBaslik.getFont().deriveFont(Font.BOLD, 16f));
 
         JPanel sagPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
@@ -86,7 +86,7 @@ public class AdminDashboardFrame extends JFrame {
         tabbedPane.addTab("Yolcular", yolcuPanel);
         tabbedPane.addTab("Biletler", biletPanel);
         tabbedPane.addTab("Bagajlar", bagajPanel);
-        tabbedPane.addTab("Kapasite Kontrol (Stored Procedure)", kapasiteKontrolPanel);
+        tabbedPane.addTab("Kapasite & Fiyat Testi (SP & Function)", kapasiteKontrolPanel);
         tabbedPane.addTab("Raporlar ve Sorgular", raporPanel);
 
         tabbedPane.addChangeListener(e -> {

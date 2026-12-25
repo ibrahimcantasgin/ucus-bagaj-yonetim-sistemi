@@ -12,11 +12,14 @@ public class Ucus {
     private Timestamp kalkisZamani;
     private Timestamp varisZamani;
     private BigDecimal mevcutKargoYukuKg;
+    private int mevcutYolcuSayisi;
+    private BigDecimal biletFiyati;
     private String durum;
 
     // JOIN ile gelen görüntüleme alanları
     private String ucakKuyrukNo;
     private String ucakModel;
+    private int koltukKapasitesi;
     private BigDecimal maxKargoKapasitesiKg;
     private String kalkisIata;
     private String kalkisSehir;
@@ -90,6 +93,22 @@ public class Ucus {
         this.mevcutKargoYukuKg = mevcutKargoYukuKg;
     }
 
+    public int getMevcutYolcuSayisi() {
+        return mevcutYolcuSayisi;
+    }
+
+    public void setMevcutYolcuSayisi(int mevcutYolcuSayisi) {
+        this.mevcutYolcuSayisi = mevcutYolcuSayisi;
+    }
+
+    public BigDecimal getBiletFiyati() {
+        return biletFiyati;
+    }
+
+    public void setBiletFiyati(BigDecimal biletFiyati) {
+        this.biletFiyati = biletFiyati;
+    }
+
     public String getDurum() {
         return durum;
     }
@@ -112,6 +131,14 @@ public class Ucus {
 
     public void setUcakModel(String ucakModel) {
         this.ucakModel = ucakModel;
+    }
+
+    public int getKoltukKapasitesi() {
+        return koltukKapasitesi;
+    }
+
+    public void setKoltukKapasitesi(int koltukKapasitesi) {
+        this.koltukKapasitesi = koltukKapasitesi;
     }
 
     public BigDecimal getMaxKargoKapasitesiKg() {
@@ -164,9 +191,11 @@ public class Ucus {
     @Override
     public String toString() {
         String rota = (kalkisIata != null && varisIata != null) ? (kalkisIata + " -> " + varisIata) : "";
+        String yolcu = (koltukKapasitesi > 0) ? String.format(" | Yolcu: %d/%d", mevcutYolcuSayisi, koltukKapasitesi) : "";
         String kargo = (mevcutKargoYukuKg != null && maxKargoKapasitesiKg != null)
-                ? String.format(" [Yük: %s / %s kg]", mevcutKargoYukuKg, maxKargoKapasitesiKg)
+                ? String.format(" | Kargo: %s/%s kg", mevcutKargoYukuKg, maxKargoKapasitesiKg)
                 : "";
-        return ucusKodu + (rota.isEmpty() ? "" : " | " + rota) + kargo;
+        String fiyat = (biletFiyati != null) ? (" | " + biletFiyati + " TL") : "";
+        return ucusKodu + (rota.isEmpty() ? "" : " (" + rota + ")") + yolcu + kargo + fiyat;
     }
 }

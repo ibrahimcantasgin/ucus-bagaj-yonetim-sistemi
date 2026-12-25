@@ -3,6 +3,7 @@ package com.ucusyonetim.dao;
 import com.ucusyonetim.config.DatabaseConnection;
 import com.ucusyonetim.model.Bilet;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -12,17 +13,75 @@ import java.util.List;
 
 public class BiletDAO {
 
+    /**
+     * PostgreSQL fn_bilet_fiyat_hesapla(ucus_id) FUNCTION dönüş modeli.
+     */
+    public static class FiyatOnizleme {
+        private final BigDecimal bazFiyat;
+        private final BigDecimal kargoDolulukYuzde;
+        private final BigDecimal yolcuDolulukYuzde;
+        private final int indirimOrani;
+        private final BigDecimal odenenFiyat;
+        private final String indirimAciklamasi;
+
+        public FiyatOnizleme(BigDecimal bazFiyat, BigDecimal kargoDolulukYuzde, BigDecimal yolcuDolulukYuzde,
+                             int indirimOrani, BigDecimal odenenFiyat, String indirimAciklamasi) {
+            this.bazFiyat = bazFiyat;
+            this.kargoDolulukYuzde = kargoDolulukYuzde;
+            this.yolcuDolulukYuzde = yolcuDolulukYuzde;
+            this.indirimOrani = indirimOrani;
+            this.odenenFiyat = odenenFiyat;
+            this.indirimAciklamasi = indirimAciklamasi;
+        }
+
+        public BigDecimal getBazFiyat() { return bazFiyat; }
+        public BigDecimal getKargoDolulukYuzde() { return kargoDolulukYuzde; }
+        public BigDecimal getYolcuDolulukYuzde() { return yolcuDolulukYuzde; }
+        public int getIndirimOrani() { return indirimOrani; }
+        public BigDecimal getOdenenFiyat() { return odenenFiyat; }
+        public String getIndirimAciklamasi() { return indirimAciklamasi; }
+    }
+
     private static final String BASE_SELECT =
             "SELECT b.id, b.pnr_kodu, b.ucus_id, b.yolcu_id, b.koltuk_no, b.bilet_durumu, " +
+            "       b.beyan_bagaj_kg, b.baz_fiyat, b.indirim_orani, b.odenen_fiyat, b.indirim_aciklamasi, " +
             "       u.ucus_kodu, " +
             "       (hk.iata_kodu || ' -> ' || hv.iata_kodu) AS guzergah, " +
             "       (y.ad || ' ' || y.soyad) AS yolcu_ad_soyad, " +
-            "       y.tc_kimlik_no AS yolcu_tc " +
+            "       y.tc_kimlik_no AS yolcu_tc, " +
+            "       COALESCE((SELECT SUM(bg.agirlik_kg) FROM bagajlar bg WHERE bg.bilet_id = b.id AND bg.durum <> 'IPTAL'), 0) AS mevcut_bagaj_toplam_kg " +
             "FROM biletler b " +
             "INNER JOIN ucuslar u ON b.ucus_id = u.id " +
             "INNER JOIN havalimanlari hk ON u.kalkis_havalimani_id = hk.id " +
             "INNER JOIN havalimanlari hv ON u.varis_havalimani_id = hv.id " +
             "INNER JOIN yolcular y ON b.yolcu_id = y.id ";
+
+    /**
+     * Doğrudan PostgreSQL FUNCTION (fn_bilet_fiyat_hesapla) çağırarak
+     * seçili uçuşun anlık kargo/yolcu doluluk oranına göre indirimli fiyatını hesaplar.
+     */
+    public FiyatOnizleme fiyatOnizlemeGetir(int ucusId) throws SQLException {
+        String sql = "SELECT baz_fiyat, kargo_doluluk_yuzde, yolcu_doluluk_yuzde, " +
+                "indirim_orani, odenen_fiyat, indirim_aciklamasi " +
+                "FROM fn_bilet_fiyat_hesapla(?)";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, ucusId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return new FiyatOnizleme(
+                            rs.getBigDecimal("baz_fiyat"),
+                            rs.getBigDecimal("kargo_doluluk_yuzde"),
+                            rs.getBigDecimal("yolcu_doluluk_yuzde"),
+                            rs.getInt("indirim_orani"),
+                            rs.getBigDecimal("odenen_fiyat"),
+                            rs.getString("indirim_aciklamasi")
+                    );
+                }
+            }
+        }
+        return null;
+    }
 
     public List<Bilet> tumunuGetir() throws SQLException {
         List<Bilet> liste = new ArrayList<>();
@@ -118,9 +177,14 @@ public class BiletDAO {
         return null;
     }
 
-    public void ekle(Bilet bilet) throws SQLException {
-        String sql = "INSERT INTO biletler (pnr_kodu, ucus_id, yolcu_id, koltuk_no, bilet_durumu) " +
-                "VALUES (?, ?, ?, ?, ?)";
+    /**
+     * Yeni bilet oluşturur. Trigger + fn_bilet_fiyat_hesapla() fonksiyonu tarafından
+     * otomatik hesaplanan baz fiyat, indirim oranı, ödenen fiyat ve açıklamayı bilet nesnesine yazar.
+     */
+    public Bilet ekle(Bilet bilet) throws SQLException {
+        String sql = "INSERT INTO biletler (pnr_kodu, ucus_id, yolcu_id, koltuk_no, bilet_durumu, beyan_bagaj_kg) " +
+                "VALUES (?, ?, ?, ?, ?, ?) " +
+                "RETURNING id, baz_fiyat, indirim_orani, odenen_fiyat, indirim_aciklamasi";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, bilet.getPnrKodu().trim().toUpperCase());
@@ -128,13 +192,23 @@ public class BiletDAO {
             ps.setInt(3, bilet.getYolcuId());
             ps.setString(4, bilet.getKoltukNo().trim().toUpperCase());
             ps.setString(5, bilet.getBiletDurumu());
-            ps.executeUpdate();
+            ps.setBigDecimal(6, bilet.getBeyanBagajKg() != null ? bilet.getBeyanBagajKg() : new BigDecimal("20.00"));
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    bilet.setId(rs.getInt("id"));
+                    bilet.setBazFiyat(rs.getBigDecimal("baz_fiyat"));
+                    bilet.setIndirimOrani(rs.getInt("indirim_orani"));
+                    bilet.setOdenenFiyat(rs.getBigDecimal("odenen_fiyat"));
+                    bilet.setIndirimAciklamasi(rs.getString("indirim_aciklamasi"));
+                }
+            }
         }
+        return bilet;
     }
 
     public void guncelle(Bilet bilet) throws SQLException {
-        String sql = "UPDATE biletler SET pnr_kodu = ?, ucus_id = ?, yolcu_id = ?, koltuk_no = ?, bilet_durumu = ? " +
-                "WHERE id = ?";
+        String sql = "UPDATE biletler SET pnr_kodu = ?, ucus_id = ?, yolcu_id = ?, koltuk_no = ?, " +
+                "bilet_durumu = ?, beyan_bagaj_kg = ? WHERE id = ?";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, bilet.getPnrKodu().trim().toUpperCase());
@@ -142,7 +216,8 @@ public class BiletDAO {
             ps.setInt(3, bilet.getYolcuId());
             ps.setString(4, bilet.getKoltukNo().trim().toUpperCase());
             ps.setString(5, bilet.getBiletDurumu());
-            ps.setInt(6, bilet.getId());
+            ps.setBigDecimal(6, bilet.getBeyanBagajKg() != null ? bilet.getBeyanBagajKg() : new BigDecimal("20.00"));
+            ps.setInt(7, bilet.getId());
             ps.executeUpdate();
         }
     }
@@ -173,10 +248,16 @@ public class BiletDAO {
         b.setYolcuId(rs.getInt("yolcu_id"));
         b.setKoltukNo(rs.getString("koltuk_no"));
         b.setBiletDurumu(rs.getString("bilet_durumu"));
+        b.setBeyanBagajKg(rs.getBigDecimal("beyan_bagaj_kg"));
+        b.setBazFiyat(rs.getBigDecimal("baz_fiyat"));
+        b.setIndirimOrani(rs.getInt("indirim_orani"));
+        b.setOdenenFiyat(rs.getBigDecimal("odenen_fiyat"));
+        b.setIndirimAciklamasi(rs.getString("indirim_aciklamasi"));
         b.setUcusKodu(rs.getString("ucus_kodu"));
         b.setGuzergah(rs.getString("guzergah"));
         b.setYolcuAdSoyad(rs.getString("yolcu_ad_soyad"));
         b.setYolcuTc(rs.getString("yolcu_tc"));
+        b.setMevcutBagajToplamKg(rs.getBigDecimal("mevcut_bagaj_toplam_kg"));
         return b;
     }
 }

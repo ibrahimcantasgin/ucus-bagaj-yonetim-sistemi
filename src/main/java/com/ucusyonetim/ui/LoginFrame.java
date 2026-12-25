@@ -18,7 +18,7 @@ public class LoginFrame extends JFrame {
     private final JButton btnKayitOl = new JButton("Yeni Yolcu Kaydı");
 
     public LoginFrame() {
-        setTitle("İç Hatlar Uçuş Operasyon ve Bagaj Yönetim Sistemi — Giriş");
+        setTitle("Uluslararası Uçuş Operasyon ve Bagaj Yönetim Sistemi — Giriş");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(460, 340);
         setResizable(false);

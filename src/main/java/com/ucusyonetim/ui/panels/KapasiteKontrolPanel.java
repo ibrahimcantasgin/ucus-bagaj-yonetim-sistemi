@@ -1,6 +1,7 @@
 package com.ucusyonetim.ui.panels;
 
 import com.ucusyonetim.config.DatabaseConnection;
+import com.ucusyonetim.dao.BiletDAO;
 import com.ucusyonetim.dao.UcusDAO;
 import com.ucusyonetim.model.Ucus;
 
@@ -20,15 +21,18 @@ import java.util.List;
 public class KapasiteKontrolPanel extends JPanel {
 
     private final UcusDAO ucusDAO = new UcusDAO();
+    private final BiletDAO biletDAO = new BiletDAO();
 
     private final JComboBox<Ucus> cmbUcus = new JComboBox<>();
     private final JTextField txtTestAgirlik = new JTextField(12);
 
     private final JLabel lblMevcutYuk = new JLabel("-");
     private final JLabel lblMaxKapasite = new JLabel("-");
+    private final JLabel lblYolcuDurum = new JLabel("-");
     private final JLabel lblSonucDurum = new JLabel("Henüz test çalıştırılmadı.");
     private final JLabel lblKalanKapasite = new JLabel("-");
     private final JLabel lblProsedureMesaj = new JLabel("-");
+    private final JLabel lblFiyatSonuc = new JLabel("-");
     private final JTextArea txtLog = new JTextArea(8, 50);
 
     public KapasiteKontrolPanel() {
@@ -37,7 +41,7 @@ public class KapasiteKontrolPanel extends JPanel {
 
         // Giriş Paneli
         JPanel inputPanel = new JPanel(new GridBagLayout());
-        inputPanel.setBorder(BorderFactory.createTitledBorder("Stored Procedure Testi: CALL sp_agirlik_kapasite_kontrol(?, ?, ?, ?, ?)"));
+        inputPanel.setBorder(BorderFactory.createTitledBorder("Stored Procedure (CALL sp_agirlik_kapasite_kontrol) & SQL Function (fn_bilet_fiyat_hesapla) Testi"));
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(8, 8, 8, 8);
         gbc.fill = GridBagConstraints.HORIZONTAL;
@@ -66,10 +70,12 @@ public class KapasiteKontrolPanel extends JPanel {
         txtTestAgirlik.setText("25.00");
         inputPanel.add(txtTestAgirlik, gbc);
 
-        JButton btnTestEt = new JButton("Kapasite Kontrolü Çalıştır");
-        JButton btnYenile = new JButton("Uçuşları Yenile");
+        JButton btnTestEt = new JButton("Kapasite Kontrolü (SP)");
+        JButton btnFiyatTest = new JButton("İndirim / Fiyat Hesapla (Function)");
+        JButton btnYenile = new JButton("Yenile");
         JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         btnPanel.add(btnTestEt);
+        btnPanel.add(btnFiyatTest);
         btnPanel.add(btnYenile);
 
         gbc.gridx = 2; gbc.gridwidth = 2; gbc.weightx = 0.6;
@@ -104,6 +110,13 @@ public class KapasiteKontrolPanel extends JPanel {
         rgbc.gridx = 1; rgbc.weightx = 1.0;
         resultPanel.add(lblProsedureMesaj, rgbc);
 
+        rgbc.gridx = 0; rgbc.gridy = 3; rgbc.weightx = 0;
+        resultPanel.add(new JLabel("Dinamik Fiyat (Function):"), rgbc);
+        rgbc.gridx = 1; rgbc.weightx = 1.0;
+        lblFiyatSonuc.setFont(lblFiyatSonuc.getFont().deriveFont(Font.BOLD, 13.5f));
+        lblFiyatSonuc.setForeground(new Color(0, 102, 51));
+        resultPanel.add(lblFiyatSonuc, rgbc);
+
         txtLog.setEditable(false);
         txtLog.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
 
@@ -116,6 +129,7 @@ public class KapasiteKontrolPanel extends JPanel {
 
         cmbUcus.addActionListener(e -> seciliUcusBilgisiniGoster());
         btnTestEt.addActionListener(e -> proseduruCalistir());
+        btnFiyatTest.addActionListener(e -> fonksiyonuCalistir());
         btnYenile.addActionListener(e -> verileriYukle());
 
         verileriYukle();
@@ -150,8 +164,8 @@ public class KapasiteKontrolPanel extends JPanel {
     private void seciliUcusBilgisiniGoster() {
         Ucus u = (Ucus) cmbUcus.getSelectedItem();
         if (u != null) {
-            lblMevcutYuk.setText(u.getMevcutKargoYukuKg() + " kg");
-            lblMaxKapasite.setText(u.getMaxKargoKapasitesiKg() + " kg");
+            lblMevcutYuk.setText(u.getMevcutKargoYukuKg() + " kg  |  Yolcu: " + u.getMevcutYolcuSayisi() + " / " + u.getKoltukKapasitesi());
+            lblMaxKapasite.setText(u.getMaxKargoKapasitesiKg() + " kg  |  Baz Fiyat: " + u.getBiletFiyati() + " TL");
         } else {
             lblMevcutYuk.setText("-");
             lblMaxKapasite.setText("-");
@@ -209,6 +223,29 @@ public class KapasiteKontrolPanel extends JPanel {
         } catch (SQLException ex) {
             JOptionPane.showMessageDialog(this,
                     "Stored Procedure çalıştırılırken hata oluştu:\n" + ex.getMessage(),
+                    "Hata", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void fonksiyonuCalistir() {
+        Ucus ucus = (Ucus) cmbUcus.getSelectedItem();
+        if (ucus == null) {
+            JOptionPane.showMessageDialog(this, "Lütfen bir uçuş seçin.", "Uyarı", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        try {
+            BiletDAO.FiyatOnizleme f = biletDAO.fiyatOnizlemeGetir(ucus.getId());
+            if (f != null) {
+                String ozet = String.format("Baz: %s TL -> Ödenecek: %s TL (%%%d İndirim) | %s",
+                        f.getBazFiyat(), f.getOdenenFiyat(), f.getIndirimOrani(), f.getIndirimAciklamasi());
+                lblFiyatSonuc.setText(ozet);
+                txtLog.append(String.format("SELECT * FROM fn_bilet_fiyat_hesapla(%d [%s]) => %s%n",
+                        ucus.getId(), ucus.getUcusKodu(), ozet));
+                txtLog.setCaretPosition(txtLog.getDocument().getLength());
+            }
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "SQL Function çalıştırılırken hata oluştu:\n" + ex.getMessage(),
                     "Hata", JOptionPane.ERROR_MESSAGE);
         }
     }

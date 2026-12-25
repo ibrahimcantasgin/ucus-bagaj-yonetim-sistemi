@@ -3,6 +3,7 @@ package com.ucusyonetim.dao;
 import com.ucusyonetim.config.DatabaseConnection;
 import com.ucusyonetim.model.Ucus;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -14,8 +15,9 @@ public class UcusDAO {
 
     private static final String BASE_SELECT =
             "SELECT u.id, u.ucus_kodu, u.ucak_id, u.kalkis_havalimani_id, u.varis_havalimani_id, " +
-            "       u.kalkis_zamani, u.varis_zamani, u.mevcut_kargo_yuku_kg, u.durum, " +
-            "       a.kuyruk_no, a.model AS ucak_model, a.max_kargo_kapasitesi_kg, " +
+            "       u.kalkis_zamani, u.varis_zamani, u.mevcut_kargo_yuku_kg, u.mevcut_yolcu_sayisi, " +
+            "       u.bilet_fiyati, u.durum, " +
+            "       a.kuyruk_no, a.model AS ucak_model, a.koltuk_kapasitesi, a.max_kargo_kapasitesi_kg, " +
             "       hk.iata_kodu AS kalkis_iata, hk.sehir AS kalkis_sehir, " +
             "       hv.iata_kodu AS varis_iata, hv.sehir AS varis_sehir " +
             "FROM ucuslar u " +
@@ -25,7 +27,7 @@ public class UcusDAO {
 
     public List<Ucus> tumunuGetir() throws SQLException {
         List<Ucus> liste = new ArrayList<>();
-        String sql = BASE_SELECT + "ORDER BY u.id";
+        String sql = BASE_SELECT + "ORDER BY u.kalkis_zamani, u.id";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
@@ -59,7 +61,7 @@ public class UcusDAO {
                 "WHERE u.ucus_kodu ILIKE ? OR a.kuyruk_no ILIKE ? OR a.model ILIKE ? " +
                 "   OR hk.iata_kodu ILIKE ? OR hk.sehir ILIKE ? " +
                 "   OR hv.iata_kodu ILIKE ? OR hv.sehir ILIKE ? OR u.durum ILIKE ? " +
-                "ORDER BY u.id";
+                "ORDER BY u.kalkis_zamani, u.id";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             for (int i = 1; i <= 8; i++) {
@@ -115,7 +117,7 @@ public class UcusDAO {
 
     public void ekle(Ucus ucus) throws SQLException {
         String sql = "INSERT INTO ucuslar (ucus_kodu, ucak_id, kalkis_havalimani_id, varis_havalimani_id, " +
-                "kalkis_zamani, varis_zamani, durum) VALUES (?, ?, ?, ?, ?, ?, ?)";
+                "kalkis_zamani, varis_zamani, bilet_fiyati, durum) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, ucus.getUcusKodu().trim().toUpperCase());
@@ -124,14 +126,15 @@ public class UcusDAO {
             ps.setInt(4, ucus.getVarisHavalimaniId());
             ps.setTimestamp(5, ucus.getKalkisZamani());
             ps.setTimestamp(6, ucus.getVarisZamani());
-            ps.setString(7, ucus.getDurum());
+            ps.setBigDecimal(7, ucus.getBiletFiyati() != null ? ucus.getBiletFiyati() : new BigDecimal("3000.00"));
+            ps.setString(8, ucus.getDurum());
             ps.executeUpdate();
         }
     }
 
     public void guncelle(Ucus ucus) throws SQLException {
         String sql = "UPDATE ucuslar SET ucus_kodu = ?, ucak_id = ?, kalkis_havalimani_id = ?, " +
-                "varis_havalimani_id = ?, kalkis_zamani = ?, varis_zamani = ?, durum = ? WHERE id = ?";
+                "varis_havalimani_id = ?, kalkis_zamani = ?, varis_zamani = ?, bilet_fiyati = ?, durum = ? WHERE id = ?";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, ucus.getUcusKodu().trim().toUpperCase());
@@ -140,8 +143,9 @@ public class UcusDAO {
             ps.setInt(4, ucus.getVarisHavalimaniId());
             ps.setTimestamp(5, ucus.getKalkisZamani());
             ps.setTimestamp(6, ucus.getVarisZamani());
-            ps.setString(7, ucus.getDurum());
-            ps.setInt(8, ucus.getId());
+            ps.setBigDecimal(7, ucus.getBiletFiyati() != null ? ucus.getBiletFiyati() : new BigDecimal("3000.00"));
+            ps.setString(8, ucus.getDurum());
+            ps.setInt(9, ucus.getId());
             ps.executeUpdate();
         }
     }
@@ -165,10 +169,13 @@ public class UcusDAO {
         u.setKalkisZamani(rs.getTimestamp("kalkis_zamani"));
         u.setVarisZamani(rs.getTimestamp("varis_zamani"));
         u.setMevcutKargoYukuKg(rs.getBigDecimal("mevcut_kargo_yuku_kg"));
+        u.setMevcutYolcuSayisi(rs.getInt("mevcut_yolcu_sayisi"));
+        u.setBiletFiyati(rs.getBigDecimal("bilet_fiyati"));
         u.setDurum(rs.getString("durum"));
 
         u.setUcakKuyrukNo(rs.getString("kuyruk_no"));
         u.setUcakModel(rs.getString("ucak_model"));
+        u.setKoltukKapasitesi(rs.getInt("koltuk_kapasitesi"));
         u.setMaxKargoKapasitesiKg(rs.getBigDecimal("max_kargo_kapasitesi_kg"));
         u.setKalkisIata(rs.getString("kalkis_iata"));
         u.setKalkisSehir(rs.getString("kalkis_sehir"));

@@ -42,8 +42,10 @@ public class PassengerDashboardFrame extends JFrame {
     private DefaultTableModel ucusTableModel;
     private JTable ucusTable;
     private List<Ucus> aktifUcusListesi = new ArrayList<>();
-    private final JTextField txtYeniKoltuk = new JTextField(8);
-    private final JTextField txtUcusArama = new JTextField(16);
+    private final JTextField txtYeniKoltuk = new JTextField(6);
+    private final JTextField txtBeyanBagaj = new JTextField(6);
+    private final JTextField txtUcusArama = new JTextField(14);
+    private final JLabel lblIndirimOnizleme = new JLabel("İndirim ve fiyat önizlemesi için tablodan bir uçuş seçin.");
 
     // 2. Sekme: Biletlerim
     private DefaultTableModel biletTableModel;
@@ -63,7 +65,7 @@ public class PassengerDashboardFrame extends JFrame {
     public PassengerDashboardFrame(Kullanici kullanici) {
         this.kullanici = kullanici;
 
-        setTitle("İç Hatlar Uçuş Operasyon ve Bagaj Yönetim Sistemi — Yolcu Paneli");
+        setTitle("Uluslararası Uçuş Operasyon ve Bagaj Yönetim Sistemi — Yolcu Paneli");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1100, 680);
         setMinimumSize(new Dimension(920, 580));
@@ -126,34 +128,45 @@ public class PassengerDashboardFrame extends JFrame {
         JPanel panel = new JPanel(new BorderLayout(10, 10));
         panel.setBorder(new EmptyBorder(12, 12, 12, 12));
 
-        JPanel islemPanel = new JPanel(new BorderLayout(8, 4));
-        islemPanel.setBorder(BorderFactory.createTitledBorder("Seçili Uçuşa Yeni Bilet Oluştur / Uçuş Ara"));
+        JPanel islemPanel = new JPanel(new BorderLayout(8, 6));
+        islemPanel.setBorder(BorderFactory.createTitledBorder("Seçili Uçuşa Bilet Al (Beyan Bagaj Aralığı: [Beyan - 5, Beyan] kg) & Uçuş Ara"));
 
         JPanel biletSolPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
-        biletSolPanel.add(new JLabel("Koltuk No (örn: 15A):"));
+        biletSolPanel.add(new JLabel("Koltuk (örn: 15A):"));
         biletSolPanel.add(txtYeniKoltuk);
+        biletSolPanel.add(new JLabel("Beyan Bagaj (kg):"));
+        txtBeyanBagaj.setText("40");
+        biletSolPanel.add(txtBeyanBagaj);
         JButton btnBiletOlustur = new JButton("Seçili Uçuşa Bilet Al");
         JButton btnYenile = new JButton("Yenile");
         biletSolPanel.add(btnBiletOlustur);
         biletSolPanel.add(btnYenile);
 
         JPanel aramaSagPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
-        aramaSagPanel.add(new JLabel("Uçuş Ara (Kod / Şehir):"));
+        aramaSagPanel.add(new JLabel("Uçuş Ara:"));
         aramaSagPanel.add(txtUcusArama);
         JButton btnUcusAra = new JButton("Ara");
         JButton btnUcusTumu = new JButton("Tümü");
         aramaSagPanel.add(btnUcusAra);
         aramaSagPanel.add(btnUcusTumu);
 
-        islemPanel.add(biletSolPanel, BorderLayout.WEST);
-        islemPanel.add(aramaSagPanel, BorderLayout.EAST);
+        JPanel ustSatir = new JPanel(new BorderLayout());
+        ustSatir.add(biletSolPanel, BorderLayout.WEST);
+        ustSatir.add(aramaSagPanel, BorderLayout.EAST);
+
+        lblIndirimOnizleme.setFont(lblIndirimOnizleme.getFont().deriveFont(Font.BOLD, 12.5f));
+        lblIndirimOnizleme.setForeground(new Color(0, 102, 51));
+        lblIndirimOnizleme.setBorder(new EmptyBorder(2, 8, 2, 8));
+
+        islemPanel.add(ustSatir, BorderLayout.NORTH);
+        islemPanel.add(lblIndirimOnizleme, BorderLayout.SOUTH);
 
         panel.add(islemPanel, BorderLayout.NORTH);
 
         ucusTableModel = new DefaultTableModel(new String[]{
                 "ID", "Uçuş Kodu", "Uçak", "Kalkış", "Varış",
-                "Kalkış Zamanı", "Varış Zamanı",
-                "Mevcut Kargo (kg)", "Max Kapasite (kg)", "Durum"
+                "Kalkış Zamanı", "Yolcu (Mevcut / Kap.)",
+                "Kargo (Mevcut / Max kg)", "Baz Fiyat (TL)", "Durum"
         }, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -163,6 +176,11 @@ public class PassengerDashboardFrame extends JFrame {
         ucusTable = new JTable(ucusTableModel);
         ucusTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         ucusTable.setRowHeight(26);
+        ucusTable.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                seciliUcusIndirimGoster();
+            }
+        });
         panel.add(new JScrollPane(ucusTable), BorderLayout.CENTER);
 
         btnBiletOlustur.addActionListener(e -> yeniBiletOlustur());
@@ -186,7 +204,9 @@ public class PassengerDashboardFrame extends JFrame {
         panel.add(butonPanel, BorderLayout.NORTH);
 
         biletTableModel = new DefaultTableModel(new String[]{
-                "Bilet ID", "PNR Kodu", "Uçuş Kodu", "Güzergah", "Koltuk No", "Bilet Durumu"
+                "Bilet ID", "PNR", "Uçuş", "Güzergah", "Koltuk",
+                "Beyan Aralığı (kg)", "Mevcut Bagaj (kg)",
+                "Baz Fiyat", "İndirim", "Ödenen Fiyat", "İndirim Nedeni", "Durum"
         }, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -303,9 +323,9 @@ public class PassengerDashboardFrame extends JFrame {
                         u.getKalkisIata() + " - " + u.getKalkisSehir(),
                         u.getVarisIata() + " - " + u.getVarisSehir(),
                         u.getKalkisZamani().toLocalDateTime().format(ZAMAN_FORMATI),
-                        u.getVarisZamani().toLocalDateTime().format(ZAMAN_FORMATI),
-                        u.getMevcutKargoYukuKg(),
-                        u.getMaxKargoKapasitesiKg(),
+                        u.getMevcutYolcuSayisi() + " / " + u.getKoltukKapasitesi(),
+                        u.getMevcutKargoYukuKg() + " / " + u.getMaxKargoKapasitesiKg(),
+                        u.getBiletFiyati() + " TL",
                         u.getDurum()
                 });
             }
@@ -324,7 +344,13 @@ public class PassengerDashboardFrame extends JFrame {
             for (Bilet b : biletlerimListesi) {
                 biletTableModel.addRow(new Object[]{
                         b.getId(), b.getPnrKodu(), b.getUcusKodu(), b.getGuzergah(),
-                        b.getKoltukNo(), b.getBiletDurumu()
+                        b.getKoltukNo(), b.getBagajAraligiMetni(),
+                        b.getMevcutBagajToplamKg() + " kg",
+                        b.getBazFiyat() + " TL",
+                        "%" + b.getIndirimOrani(),
+                        b.getOdenenFiyat() + " TL",
+                        b.getIndirimAciklamasi(),
+                        b.getBiletDurumu()
                 });
             }
         } catch (SQLException ex) {
@@ -372,6 +398,18 @@ public class PassengerDashboardFrame extends JFrame {
             return;
         }
 
+        BigDecimal beyanKg;
+        try {
+            beyanKg = new BigDecimal(txtBeyanBagaj.getText().trim().replace(',', '.'));
+            if (beyanKg.compareTo(BigDecimal.ZERO) <= 0) {
+                uyariGoster("Bilet alırken kaç kg bagajla geleceğinizi (0'dan büyük) bildirmek zorundasınız (örn: 40).");
+                return;
+            }
+        } catch (NumberFormatException ex) {
+            uyariGoster("Lütfen geçerli bir beyan bagaj ağırlığı (kg) girin (örn: 40).");
+            return;
+        }
+
         Ucus seciliUcus = aktifUcusListesi.get(row);
         String pnr = rastgelePnrUret();
 
@@ -381,17 +419,46 @@ public class PassengerDashboardFrame extends JFrame {
         bilet.setYolcuId(aktifYolcu.getId());
         bilet.setKoltukNo(koltukNo);
         bilet.setBiletDurumu("ONAYLI");
+        bilet.setBeyanBagajKg(beyanKg);
 
         try {
-            biletDAO.ekle(bilet);
+            Bilet olusan = biletDAO.ekle(bilet);
             txtYeniKoltuk.setText("");
             tumVerileriYukle();
             JOptionPane.showMessageDialog(this,
-                    "Biletiniz başarıyla oluşturuldu!\nUçuş: " + seciliUcus.getUcusKodu() +
-                            "\nPNR Kodu: " + pnr + "\nKoltuk: " + koltukNo,
+                    "Biletiniz başarıyla oluşturuldu!\n\n" +
+                            "Uçuş: " + seciliUcus.getUcusKodu() + " (" + seciliUcus.getGuzergah() + ")\n" +
+                            "PNR Kodu: " + pnr + "  |  Koltuk: " + koltukNo + "\n" +
+                            "Beyan Edilen Bagaj: " + olusan.getBeyanBagajKg() + " kg\n" +
+                            "İzin Verilen Toplam (Kabin + Kabin Altı): " + olusan.getBagajAraligiMetni() + "\n\n" +
+                            "Baz Fiyat: " + olusan.getBazFiyat() + " TL\n" +
+                            "İndirim: %" + olusan.getIndirimOrani() + " (" + olusan.getIndirimAciklamasi() + ")\n" +
+                            "Ödenecek Tutar: " + olusan.getOdenenFiyat() + " TL",
                     "Bilet Oluşturuldu", JOptionPane.INFORMATION_MESSAGE);
         } catch (SQLException ex) {
             hataGoster("Bilet oluşturulamadı:\n" + ex.getMessage());
+        }
+    }
+
+    private void seciliUcusIndirimGoster() {
+        int row = ucusTable.getSelectedRow();
+        if (row < 0 || row >= aktifUcusListesi.size()) {
+            lblIndirimOnizleme.setText("İndirim ve fiyat önizlemesi için tablodan bir uçuş seçin.");
+            return;
+        }
+        Ucus u = aktifUcusListesi.get(row);
+        try {
+            BiletDAO.FiyatOnizleme f = biletDAO.fiyatOnizlemeGetir(u.getId());
+            if (f != null) {
+                lblIndirimOnizleme.setText(String.format(
+                        "%s (%s -> %s) | Baz: %s TL -> İndirimli: %s TL | %s",
+                        u.getUcusKodu(), u.getKalkisIata(), u.getVarisIata(),
+                        f.getBazFiyat(), f.getOdenenFiyat(), f.getIndirimAciklamasi()
+                ));
+                lblIndirimOnizleme.setForeground(f.getIndirimOrani() > 0 ? new Color(0, 115, 55) : new Color(150, 75, 0));
+            }
+        } catch (SQLException ex) {
+            lblIndirimOnizleme.setText("Fiyat hesaplanamadı: " + ex.getMessage());
         }
     }
 
@@ -475,9 +542,25 @@ public class PassengerDashboardFrame extends JFrame {
             }
             tumVerileriYukle();
             bagajFormuTemizle();
+            Bilet guncelBilet = biletDAO.idIleGetir(seciliBilet.getId());
+            String aralikNotu = "";
+            if (guncelBilet != null) {
+                BigDecimal toplam = guncelBilet.getMevcutBagajToplamKg();
+                BigDecimal min = guncelBilet.getMinBagajKg();
+                if (toplam.compareTo(min) < 0) {
+                    aralikNotu = String.format(
+                            "\n\nBeyan Aralığı Notu (%s): Kabin + kabin altı toplamınız şu an %s kg. " +
+                                    "Uçağa biniş için en az %s kg daha eklemeniz gerekmektedir.",
+                            guncelBilet.getBagajAraligiMetni(), toplam, min.subtract(toplam));
+                } else {
+                    aralikNotu = String.format(
+                            "\n\nBeyan Aralığı (%s) TAMAMLANDI! (Toplam: %s kg)",
+                            guncelBilet.getBagajAraligiMetni(), toplam);
+                }
+            }
             JOptionPane.showMessageDialog(this,
                     "Bagajınız başarıyla eklendi!\n" + sonuc.getMesaj() +
-                            "\nUçuşta Kalan Kapasite: " + sonuc.getKalanKapasite() + " kg",
+                            "\nUçuşta Kalan Kapasite: " + sonuc.getKalanKapasite() + " kg" + aralikNotu,
                     "Başarılı", JOptionPane.INFORMATION_MESSAGE);
         } catch (SQLException ex) {
             hataGoster("Bagaj eklenemedi:\n" + ex.getMessage());

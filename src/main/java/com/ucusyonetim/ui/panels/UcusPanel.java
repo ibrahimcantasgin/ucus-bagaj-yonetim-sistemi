@@ -36,6 +36,7 @@ public class UcusPanel extends JPanel {
     private final JComboBox<Havalimani> cmbVaris = new JComboBox<>();
     private final JTextField txtKalkisZamani = new JTextField(16);
     private final JTextField txtVarisZamani = new JTextField(16);
+    private final JTextField txtBiletFiyati = new JTextField(10);
     private final JComboBox<String> cmbDurum = new JComboBox<>(new String[]{"PLANLANDI", "AKTIF", "TAMAMLANDI", "IPTAL"});
     private final JTextField txtArama = new JTextField(16);
 
@@ -81,13 +82,19 @@ public class UcusPanel extends JPanel {
         gbc.gridwidth = 1;
         gbc.gridx = 0; gbc.gridy = 2; gbc.weightx = 0;
         formPanel.add(new JLabel("Kalkış (yyyy-AA-gg SS:dd):"), gbc);
-        gbc.gridx = 1; gbc.gridwidth = 2; gbc.weightx = 0.4;
+        gbc.gridx = 1; gbc.weightx = 0.25;
         formPanel.add(txtKalkisZamani, gbc);
 
-        gbc.gridx = 3; gbc.gridwidth = 1; gbc.weightx = 0;
+        gbc.gridx = 2; gbc.weightx = 0;
         formPanel.add(new JLabel("Varış (yyyy-AA-gg SS:dd):"), gbc);
-        gbc.gridx = 4; gbc.gridwidth = 2; gbc.weightx = 0.4;
+        gbc.gridx = 3; gbc.weightx = 0.25;
         formPanel.add(txtVarisZamani, gbc);
+
+        gbc.gridx = 4; gbc.weightx = 0;
+        formPanel.add(new JLabel("Baz Fiyat (TL):"), gbc);
+        gbc.gridx = 5; gbc.weightx = 0.2;
+        txtBiletFiyati.setText("3000");
+        formPanel.add(txtBiletFiyati, gbc);
 
         // Buton Paneli
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
@@ -120,11 +127,11 @@ public class UcusPanel extends JPanel {
         ustPanel.add(toolbar, BorderLayout.SOUTH);
         add(ustPanel, BorderLayout.NORTH);
 
-        // Tablo (mevcut_kargo_yuku_kg ve max_kargo_kapasitesi_kg yan yana!)
+        // Tablo (Yolcu kapasitesi, Kargo kapasitesi ve Baz Fiyat yan yana!)
         tableModel = new DefaultTableModel(new String[]{
                 "ID", "Uçuş Kodu", "Uçak", "Kalkış", "Varış",
-                "Kalkış Zamanı", "Varış Zamanı",
-                "Mevcut Kargo Yükü (kg)", "Max Kargo Kapasitesi (kg)", "Durum"
+                "Kalkış Zamanı", "Yolcu (Mevcut / Kap.)",
+                "Kargo (Mevcut / Max kg)", "Baz Fiyat (TL)", "Durum"
         }, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -186,9 +193,9 @@ public class UcusPanel extends JPanel {
                         u.getKalkisIata() + " - " + u.getKalkisSehir(),
                         u.getVarisIata() + " - " + u.getVarisSehir(),
                         u.getKalkisZamani().toLocalDateTime().format(ZAMAN_FORMATI),
-                        u.getVarisZamani().toLocalDateTime().format(ZAMAN_FORMATI),
-                        u.getMevcutKargoYukuKg(),
-                        u.getMaxKargoKapasitesiKg(),
+                        u.getMevcutYolcuSayisi() + " / " + u.getKoltukKapasitesi(),
+                        u.getMevcutKargoYukuKg() + " / " + u.getMaxKargoKapasitesiKg(),
+                        u.getBiletFiyati() + " TL",
                         u.getDurum()
                 });
             }
@@ -205,6 +212,7 @@ public class UcusPanel extends JPanel {
             txtUcusKodu.setText(u.getUcusKodu());
             txtKalkisZamani.setText(u.getKalkisZamani().toLocalDateTime().format(ZAMAN_FORMATI));
             txtVarisZamani.setText(u.getVarisZamani().toLocalDateTime().format(ZAMAN_FORMATI));
+            txtBiletFiyati.setText(u.getBiletFiyati() != null ? u.getBiletFiyati().toPlainString() : "3000");
             cmbDurum.setSelectedItem(u.getDurum());
 
             ucakSec(u.getUcakId());
@@ -318,6 +326,18 @@ public class UcusPanel extends JPanel {
             return null;
         }
 
+        java.math.BigDecimal fiyat;
+        try {
+            fiyat = new java.math.BigDecimal(txtBiletFiyati.getText().trim().replace(',', '.'));
+            if (fiyat.compareTo(java.math.BigDecimal.ZERO) <= 0) {
+                uyariGoster("Baz bilet fiyatı 0'dan büyük olmalıdır.");
+                return null;
+            }
+        } catch (NumberFormatException ex) {
+            uyariGoster("Geçerli bir baz fiyat girin (örn: 4000).");
+            return null;
+        }
+
         Ucus u = new Ucus();
         if (guncelleme) {
             u.setId(seciliId);
@@ -328,6 +348,7 @@ public class UcusPanel extends JPanel {
         u.setVarisHavalimaniId(varis.getId());
         u.setKalkisZamani(Timestamp.valueOf(kalkisDt));
         u.setVarisZamani(Timestamp.valueOf(varisDt));
+        u.setBiletFiyati(fiyat);
         u.setDurum(durum);
         return u;
     }
@@ -335,6 +356,7 @@ public class UcusPanel extends JPanel {
     private void formuTemizle() {
         seciliId = null;
         txtUcusKodu.setText("");
+        txtBiletFiyati.setText("3000");
         cmbDurum.setSelectedIndex(0);
         varsayilanZamanlariDoldur();
         table.clearSelection();

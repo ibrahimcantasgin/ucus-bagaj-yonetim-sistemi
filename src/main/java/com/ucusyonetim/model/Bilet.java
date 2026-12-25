@@ -1,5 +1,7 @@
 package com.ucusyonetim.model;
 
+import java.math.BigDecimal;
+
 public class Bilet {
     private int id;
     private String pnrKodu;
@@ -7,12 +9,18 @@ public class Bilet {
     private int yolcuId;
     private String koltukNo;
     private String biletDurumu;
+    private BigDecimal beyanBagajKg;
+    private BigDecimal bazFiyat;
+    private int indirimOrani;
+    private BigDecimal odenenFiyat;
+    private String indirimAciklamasi;
 
-    // JOIN ile gelen görüntüleme alanları
+    // JOIN / alt sorgu ile gelen görüntüleme alanları
     private String ucusKodu;
     private String guzergah;
     private String yolcuAdSoyad;
     private String yolcuTc;
+    private BigDecimal mevcutBagajToplamKg;
 
     public Bilet() {
     }
@@ -65,6 +73,61 @@ public class Bilet {
         this.biletDurumu = biletDurumu;
     }
 
+    public BigDecimal getBeyanBagajKg() {
+        return beyanBagajKg;
+    }
+
+    public void setBeyanBagajKg(BigDecimal beyanBagajKg) {
+        this.beyanBagajKg = beyanBagajKg;
+    }
+
+    public BigDecimal getMinBagajKg() {
+        if (beyanBagajKg == null) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal min = beyanBagajKg.subtract(BigDecimal.valueOf(5));
+        return min.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : min;
+    }
+
+    public String getBagajAraligiMetni() {
+        if (beyanBagajKg == null) {
+            return "-";
+        }
+        return getMinBagajKg() + " - " + beyanBagajKg + " kg";
+    }
+
+    public BigDecimal getBazFiyat() {
+        return bazFiyat;
+    }
+
+    public void setBazFiyat(BigDecimal bazFiyat) {
+        this.bazFiyat = bazFiyat;
+    }
+
+    public int getIndirimOrani() {
+        return indirimOrani;
+    }
+
+    public void setIndirimOrani(int indirimOrani) {
+        this.indirimOrani = indirimOrani;
+    }
+
+    public BigDecimal getOdenenFiyat() {
+        return odenenFiyat;
+    }
+
+    public void setOdenenFiyat(BigDecimal odenenFiyat) {
+        this.odenenFiyat = odenenFiyat;
+    }
+
+    public String getIndirimAciklamasi() {
+        return indirimAciklamasi;
+    }
+
+    public void setIndirimAciklamasi(String indirimAciklamasi) {
+        this.indirimAciklamasi = indirimAciklamasi;
+    }
+
     public String getUcusKodu() {
         return ucusKodu;
     }
@@ -97,10 +160,22 @@ public class Bilet {
         this.yolcuTc = yolcuTc;
     }
 
+    public BigDecimal getMevcutBagajToplamKg() {
+        return mevcutBagajToplamKg;
+    }
+
+    public void setMevcutBagajToplamKg(BigDecimal mevcutBagajToplamKg) {
+        this.mevcutBagajToplamKg = mevcutBagajToplamKg;
+    }
+
     @Override
     public String toString() {
         String ucusBilgi = (ucusKodu != null) ? ucusKodu : ("Uçuş#" + ucusId);
         String yolcuBilgi = (yolcuAdSoyad != null) ? (" - " + yolcuAdSoyad) : "";
-        return pnrKodu + " | " + ucusBilgi + " | Koltuk: " + koltukNo + yolcuBilgi;
+        String beyanBilgi = (beyanBagajKg != null)
+                ? (" [Aralık: " + getMinBagajKg() + "-" + beyanBagajKg + " kg | Mevcut: "
+                + (mevcutBagajToplamKg != null ? mevcutBagajToplamKg : BigDecimal.ZERO) + " kg]")
+                : "";
+        return pnrKodu + " | " + ucusBilgi + " | Koltuk: " + koltukNo + yolcuBilgi + beyanBilgi;
     }
 }
