@@ -49,6 +49,56 @@ public class UcusDAO {
         return liste;
     }
 
+    public List<Ucus> ara(String aranan) throws SQLException {
+        if (aranan == null || aranan.trim().isEmpty()) {
+            return tumunuGetir();
+        }
+        List<Ucus> liste = new ArrayList<>();
+        String desen = "%" + aranan.trim() + "%";
+        String sql = BASE_SELECT +
+                "WHERE u.ucus_kodu ILIKE ? OR a.kuyruk_no ILIKE ? OR a.model ILIKE ? " +
+                "   OR hk.iata_kodu ILIKE ? OR hk.sehir ILIKE ? " +
+                "   OR hv.iata_kodu ILIKE ? OR hv.sehir ILIKE ? OR u.durum ILIKE ? " +
+                "ORDER BY u.id";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int i = 1; i <= 8; i++) {
+                ps.setString(i, desen);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    liste.add(mapRow(rs));
+                }
+            }
+        }
+        return liste;
+    }
+
+    public List<Ucus> aktifVePlanlananAra(String aranan) throws SQLException {
+        if (aranan == null || aranan.trim().isEmpty()) {
+            return aktifVePlanlananlariGetir();
+        }
+        List<Ucus> liste = new ArrayList<>();
+        String desen = "%" + aranan.trim() + "%";
+        String sql = BASE_SELECT +
+                "WHERE u.durum IN ('PLANLANDI', 'AKTIF') AND (" +
+                "   u.ucus_kodu ILIKE ? OR hk.iata_kodu ILIKE ? OR hk.sehir ILIKE ? " +
+                "   OR hv.iata_kodu ILIKE ? OR hv.sehir ILIKE ? OR a.model ILIKE ?) " +
+                "ORDER BY u.kalkis_zamani";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int i = 1; i <= 6; i++) {
+                ps.setString(i, desen);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    liste.add(mapRow(rs));
+                }
+            }
+        }
+        return liste;
+    }
+
     public Ucus idIleGetir(int id) throws SQLException {
         String sql = BASE_SELECT + "WHERE u.id = ?";
         try (Connection conn = DatabaseConnection.getConnection();

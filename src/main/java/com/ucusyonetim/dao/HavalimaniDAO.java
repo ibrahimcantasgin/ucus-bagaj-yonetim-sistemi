@@ -30,6 +30,33 @@ public class HavalimaniDAO {
         return liste;
     }
 
+    public List<Havalimani> ara(String aranan) throws SQLException {
+        if (aranan == null || aranan.trim().isEmpty()) {
+            return tumunuGetir();
+        }
+        List<Havalimani> liste = new ArrayList<>();
+        String desen = "%" + aranan.trim() + "%";
+        String sql = "SELECT id, iata_kodu, ad, sehir FROM havalimanlari " +
+                "WHERE iata_kodu ILIKE ? OR ad ILIKE ? OR sehir ILIKE ? ORDER BY id";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, desen);
+            ps.setString(2, desen);
+            ps.setString(3, desen);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    liste.add(new Havalimani(
+                            rs.getInt("id"),
+                            rs.getString("iata_kodu"),
+                            rs.getString("ad"),
+                            rs.getString("sehir")
+                    ));
+                }
+            }
+        }
+        return liste;
+    }
+
     public void ekle(Havalimani havalimani) throws SQLException {
         String sql = "INSERT INTO havalimanlari (iata_kodu, ad, sehir) VALUES (?, ?, ?)";
         try (Connection conn = DatabaseConnection.getConnection();

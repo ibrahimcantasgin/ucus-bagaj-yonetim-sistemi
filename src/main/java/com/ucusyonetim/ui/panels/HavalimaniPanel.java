@@ -20,6 +20,7 @@ public class HavalimaniPanel extends JPanel {
     private final JTextField txtIata = new JTextField(10);
     private final JTextField txtAd = new JTextField(25);
     private final JTextField txtSehir = new JTextField(18);
+    private final JTextField txtArama = new JTextField(16);
 
     private Integer seciliId = null;
 
@@ -63,9 +64,21 @@ public class HavalimaniPanel extends JPanel {
         buttonPanel.add(btnTemizle);
         buttonPanel.add(btnYenile);
 
+        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
+        aramaPanel.add(new JLabel("Ara (IATA / Ad / Şehir):"));
+        aramaPanel.add(txtArama);
+        JButton btnAra = new JButton("Ara");
+        JButton btnTumu = new JButton("Tümü");
+        aramaPanel.add(btnAra);
+        aramaPanel.add(btnTumu);
+
+        JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.add(buttonPanel, BorderLayout.WEST);
+        toolbar.add(aramaPanel, BorderLayout.EAST);
+
         JPanel ustPanel = new JPanel(new BorderLayout(5, 5));
         ustPanel.add(formPanel, BorderLayout.CENTER);
-        ustPanel.add(buttonPanel, BorderLayout.SOUTH);
+        ustPanel.add(toolbar, BorderLayout.SOUTH);
         add(ustPanel, BorderLayout.NORTH);
 
         // Tablo
@@ -92,13 +105,16 @@ public class HavalimaniPanel extends JPanel {
         btnSil.addActionListener(e -> sil());
         btnTemizle.addActionListener(e -> formuTemizle());
         btnYenile.addActionListener(e -> verileriYukle());
+        btnAra.addActionListener(e -> verileriYukle());
+        txtArama.addActionListener(e -> verileriYukle());
+        btnTumu.addActionListener(e -> { txtArama.setText(""); verileriYukle(); });
 
         verileriYukle();
     }
 
     public void verileriYukle() {
         try {
-            List<Havalimani> liste = havalimaniDAO.tumunuGetir();
+            List<Havalimani> liste = havalimaniDAO.ara(txtArama.getText());
             tableModel.setRowCount(0);
             for (Havalimani h : liste) {
                 tableModel.addRow(new Object[]{h.getId(), h.getIataKodu(), h.getAd(), h.getSehir()});

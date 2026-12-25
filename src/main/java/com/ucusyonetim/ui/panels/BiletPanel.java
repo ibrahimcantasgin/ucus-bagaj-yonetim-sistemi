@@ -21,6 +21,7 @@ public class BiletPanel extends JPanel {
     private final BiletDAO biletDAO = new BiletDAO();
     private final UcusDAO ucusDAO = new UcusDAO();
     private final YolcuDAO yolcuDAO = new YolcuDAO();
+    private final Runnable onTicketChanged;
 
     private final DefaultTableModel tableModel;
     private final JTable table;
@@ -30,11 +31,17 @@ public class BiletPanel extends JPanel {
     private final JComboBox<Yolcu> cmbYolcu = new JComboBox<>();
     private final JTextField txtKoltukNo = new JTextField(8);
     private final JComboBox<String> cmbDurum = new JComboBox<>(new String[]{"ONAYLI", "IPTAL"});
+    private final JTextField txtArama = new JTextField(16);
 
     private List<Bilet> biletListesi = new ArrayList<>();
     private Integer seciliId = null;
 
     public BiletPanel() {
+        this(null);
+    }
+
+    public BiletPanel(Runnable onTicketChanged) {
+        this.onTicketChanged = onTicketChanged;
         setLayout(new BorderLayout(10, 10));
         setBorder(new EmptyBorder(12, 12, 12, 12));
 
@@ -89,9 +96,21 @@ public class BiletPanel extends JPanel {
         buttonPanel.add(btnTemizle);
         buttonPanel.add(btnYenile);
 
+        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
+        aramaPanel.add(new JLabel("Ara (PNR / Uçuş / Yolcu / TC):"));
+        aramaPanel.add(txtArama);
+        JButton btnAra = new JButton("Ara");
+        JButton btnTumu = new JButton("Tümü");
+        aramaPanel.add(btnAra);
+        aramaPanel.add(btnTumu);
+
+        JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.add(buttonPanel, BorderLayout.WEST);
+        toolbar.add(aramaPanel, BorderLayout.EAST);
+
         JPanel ustPanel = new JPanel(new BorderLayout(5, 5));
         ustPanel.add(formPanel, BorderLayout.CENTER);
-        ustPanel.add(buttonPanel, BorderLayout.SOUTH);
+        ustPanel.add(toolbar, BorderLayout.SOUTH);
         add(ustPanel, BorderLayout.NORTH);
 
         // Tablo
@@ -119,6 +138,9 @@ public class BiletPanel extends JPanel {
         btnSil.addActionListener(e -> sil());
         btnTemizle.addActionListener(e -> formuTemizle());
         btnYenile.addActionListener(e -> verileriYukle());
+        btnAra.addActionListener(e -> verileriYukle());
+        txtArama.addActionListener(e -> verileriYukle());
+        btnTumu.addActionListener(e -> { txtArama.setText(""); verileriYukle(); });
 
         verileriYukle();
     }
@@ -137,7 +159,7 @@ public class BiletPanel extends JPanel {
                 cmbYolcu.addItem(y);
             }
 
-            biletListesi = biletDAO.tumunuGetir();
+            biletListesi = biletDAO.ara(txtArama.getText());
             tableModel.setRowCount(0);
             for (Bilet b : biletListesi) {
                 tableModel.addRow(new Object[]{
@@ -190,9 +212,10 @@ public class BiletPanel extends JPanel {
             biletDAO.ekle(b);
             verileriYukle();
             formuTemizle();
+            degisikligiBildir();
             JOptionPane.showMessageDialog(this, "Bilet başarıyla eklendi.", "Bilgi", JOptionPane.INFORMATION_MESSAGE);
         } catch (SQLException ex) {
-            hataGoster("Bilet eklenemedi (PNR veya aynı uçuşta koltuk numarası dolu olabilir):\n" + ex.getMessage());
+            hataGoster("Bilet eklenemedi:\n" + ex.getMessage());
         }
     }
 
@@ -209,6 +232,7 @@ public class BiletPanel extends JPanel {
             biletDAO.guncelle(b);
             verileriYukle();
             formuTemizle();
+            degisikligiBildir();
             JOptionPane.showMessageDialog(this, "Bilet başarıyla güncellendi.", "Bilgi", JOptionPane.INFORMATION_MESSAGE);
         } catch (SQLException ex) {
             hataGoster("Bilet güncellenemedi:\n" + ex.getMessage());
@@ -221,7 +245,7 @@ public class BiletPanel extends JPanel {
             return;
         }
         int onay = JOptionPane.showConfirmDialog(this,
-                "Seçili bileti silmek istediğinize emin misiniz? (Bağlı bagajlar da silinecektir.)",
+                "Seçili bileti silmek istediğinize emin misiniz? (Bağlı bagajlar silinecek ve uçuş kargo yükünden düşülecektir.)",
                 "Silme Onayı", JOptionPane.YES_NO_OPTION);
         if (onay != JOptionPane.YES_OPTION) {
             return;
@@ -230,9 +254,16 @@ public class BiletPanel extends JPanel {
             biletDAO.sil(seciliId);
             verileriYukle();
             formuTemizle();
+            degisikligiBildir();
             JOptionPane.showMessageDialog(this, "Bilet silindi.", "Bilgi", JOptionPane.INFORMATION_MESSAGE);
         } catch (SQLException ex) {
             hataGoster("Bilet silinemedi:\n" + ex.getMessage());
+        }
+    }
+
+    private void degisikligiBildir() {
+        if (onTicketChanged != null) {
+            onTicketChanged.run();
         }
     }
 

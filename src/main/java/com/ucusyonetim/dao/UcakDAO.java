@@ -32,6 +32,33 @@ public class UcakDAO {
         return liste;
     }
 
+    public List<Ucak> ara(String aranan) throws SQLException {
+        if (aranan == null || aranan.trim().isEmpty()) {
+            return tumunuGetir();
+        }
+        List<Ucak> liste = new ArrayList<>();
+        String desen = "%" + aranan.trim() + "%";
+        String sql = "SELECT id, kuyruk_no, model, koltuk_kapasitesi, max_kargo_kapasitesi_kg " +
+                "FROM ucaklar WHERE kuyruk_no ILIKE ? OR model ILIKE ? ORDER BY id";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, desen);
+            ps.setString(2, desen);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    liste.add(new Ucak(
+                            rs.getInt("id"),
+                            rs.getString("kuyruk_no"),
+                            rs.getString("model"),
+                            rs.getInt("koltuk_kapasitesi"),
+                            rs.getBigDecimal("max_kargo_kapasitesi_kg")
+                    ));
+                }
+            }
+        }
+        return liste;
+    }
+
     public void ekle(Ucak ucak) throws SQLException {
         String sql = "INSERT INTO ucaklar (kuyruk_no, model, koltuk_kapasitesi, max_kargo_kapasitesi_kg) " +
                 "VALUES (?, ?, ?, ?)";

@@ -3,11 +3,11 @@
 -- Örnek Başlangıç Verileri (Seed Data)
 -- =============================================================================
 
--- 1. KULLANICILAR
+-- 1. KULLANICILAR (3NF: Yolcuların ad-soyad bilgisi yolcular tablosunda tutulur)
 INSERT INTO kullanicilar (kullanici_adi, sifre, ad_soyad, rol) VALUES
     ('admin', '1234', 'Ahmet Yılmaz', 'KONTROL_GOREVLISI'),
-    ('yolcu1', '1234', 'Ayşe Demir', 'YOLCU'),
-    ('yolcu2', '1234', 'Mehmet Kaya', 'YOLCU')
+    ('yolcu1', '1234', NULL, 'YOLCU'),
+    ('yolcu2', '1234', NULL, 'YOLCU')
 ON CONFLICT (kullanici_adi) DO NOTHING;
 
 -- 2. HAVALİMANLARI

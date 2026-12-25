@@ -4,13 +4,25 @@
 -- =============================================================================
 
 -- 1. KULLANICILAR TABLOSU
+-- 3NF: Yolcu profiline bağlı (YOLCU) kullanıcıların ad-soyad bilgisi tekrar saklanmaz (NULL tutulur),
+-- tek doğruluk kaynağı olarak yolcular tablosundan LEFT JOIN ile okunur.
 CREATE TABLE IF NOT EXISTS kullanicilar (
     id SERIAL PRIMARY KEY,
     kullanici_adi VARCHAR(50) UNIQUE NOT NULL,
     sifre VARCHAR(100) NOT NULL,
-    ad_soyad VARCHAR(100) NOT NULL,
+    ad_soyad VARCHAR(100),
     rol VARCHAR(30) NOT NULL CHECK (rol IN ('KONTROL_GOREVLISI', 'YOLCU')),
-    olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_gorevli_ad_soyad CHECK (
+        rol <> 'KONTROL_GOREVLISI' OR (ad_soyad IS NOT NULL AND LENGTH(TRIM(ad_soyad)) > 0)
+    )
+);
+
+-- Mevcut veritabanı yükseltmesi: ad_soyad alanını yolcu profilleri için nullable yap ve tekrarlı veriyi temizle
+ALTER TABLE kullanicilar ALTER COLUMN ad_soyad DROP NOT NULL;
+ALTER TABLE kullanicilar DROP CONSTRAINT IF EXISTS chk_gorevli_ad_soyad;
+ALTER TABLE kullanicilar ADD CONSTRAINT chk_gorevli_ad_soyad CHECK (
+    rol <> 'KONTROL_GOREVLISI' OR (ad_soyad IS NOT NULL AND LENGTH(TRIM(ad_soyad)) > 0)
 );
 
 -- 2. HAVALİMANLARI TABLOSU (3NF: Şehir bilgisi uçuş tablosundan ayrılmıştır)
@@ -63,9 +75,16 @@ CREATE TABLE IF NOT EXISTS biletler (
     ucus_id INT NOT NULL REFERENCES ucuslar(id) ON DELETE CASCADE,
     yolcu_id INT NOT NULL REFERENCES yolcular(id) ON DELETE CASCADE,
     koltuk_no VARCHAR(5) NOT NULL,
-    bilet_durumu VARCHAR(20) NOT NULL DEFAULT 'ONAYLI' CHECK (bilet_durumu IN ('ONAYLI', 'IPTAL')),
-    CONSTRAINT uq_ucus_koltuk UNIQUE (ucus_id, koltuk_no)
+    bilet_durumu VARCHAR(20) NOT NULL DEFAULT 'ONAYLI' CHECK (bilet_durumu IN ('ONAYLI', 'IPTAL'))
 );
+
+-- Eski tam UNIQUE kısıtı varsa kaldır ve sadece ONAYLI biletler için partial unique index oluştur.
+-- Böylece iptal edilen bir biletin koltuğu başka bir yolcu tarafından tekrar alınabilir.
+ALTER TABLE biletler DROP CONSTRAINT IF EXISTS uq_ucus_koltuk;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ucus_koltuk_onayli
+    ON biletler (ucus_id, koltuk_no)
+    WHERE bilet_durumu = 'ONAYLI';
 
 -- 7. BAGAJLAR TABLOSU (Bileti olmayan yolcuya bagaj eklenmesini engeller)
 CREATE TABLE IF NOT EXISTS bagajlar (
@@ -74,83 +93,218 @@ CREATE TABLE IF NOT EXISTS bagajlar (
     bagaj_etiket_no VARCHAR(20) UNIQUE NOT NULL,
     agirlik_kg NUMERIC(8,2) NOT NULL CHECK (agirlik_kg > 0),
     bagaj_tipi VARCHAR(20) NOT NULL DEFAULT 'KABIN_DISI' CHECK (bagaj_tipi IN ('KABIN', 'KABIN_DISI', 'OZEL_KARGO')),
-    durum VARCHAR(20) NOT NULL DEFAULT 'TESLIM_ALINDI' CHECK (durum IN ('TESLIM_ALINDI', 'YUKLENDI', 'TESLIM_EDILDI'))
+    durum VARCHAR(20) NOT NULL DEFAULT 'TESLIM_ALINDI' CHECK (durum IN ('TESLIM_ALINDI', 'YUKLENDI', 'TESLIM_EDILDI', 'IPTAL'))
 );
 
+-- Mevcut veritabanında eski durum kısıtı varsa IPTAL değerini içerecek şekilde güncelle
+ALTER TABLE bagajlar DROP CONSTRAINT IF EXISTS bagajlar_durum_check;
+ALTER TABLE bagajlar ADD CONSTRAINT bagajlar_durum_check
+    CHECK (durum IN ('TESLIM_ALINDI', 'YUKLENDI', 'TESLIM_EDILDI', 'IPTAL'));
+
+-- 8. İŞLEM LOGLARI TABLOSU (Audit / Denetim Kayıtları)
+CREATE TABLE IF NOT EXISTS islem_loglari (
+    id SERIAL PRIMARY KEY,
+    tablo_adi VARCHAR(50) NOT NULL,
+    islem_tipi VARCHAR(10) NOT NULL CHECK (islem_tipi IN ('INSERT', 'UPDATE', 'DELETE')),
+    kayit_id INT NOT NULL,
+    aciklama TEXT NOT NULL,
+    islem_zamani TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Mevcut veritabanında yolcu profiline bağlı kullanıcıların tekrarlı ad_soyad alanını 3NF gereği temizle
+UPDATE kullanicilar k
+SET ad_soyad = NULL
+WHERE k.rol = 'YOLCU'
+  AND k.ad_soyad IS NOT NULL
+  AND EXISTS (SELECT 1 FROM yolcular y WHERE y.kullanici_id = k.id);
+
 -- =============================================================================
--- TRIGGER: INSERT, UPDATE ve DELETE Tam Tutarlılığı
+-- TRIGGER 0: 3NF Ad-Soyad Tekillik Koruması (kullanicilar <-> yolcular)
+-- Yolcu profili bir YOLCU hesabına bağlandığında kullanicilar.ad_soyad temizlenir
+-- (tek doğruluk kaynağı yolcular tablosu olur); bağlantı koparsa ad_soyad geri yazılır.
+-- =============================================================================
+CREATE OR REPLACE FUNCTION fn_yolcu_kullanici_ad_tekillik()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.kullanici_id IS NOT NULL THEN
+            UPDATE kullanicilar
+            SET ad_soyad = NULL
+            WHERE id = NEW.kullanici_id AND rol = 'YOLCU' AND ad_soyad IS NOT NULL;
+        END IF;
+        RETURN NEW;
+
+    ELSIF TG_OP = 'UPDATE' THEN
+        IF OLD.kullanici_id IS NOT NULL AND OLD.kullanici_id IS DISTINCT FROM NEW.kullanici_id THEN
+            UPDATE kullanicilar
+            SET ad_soyad = COALESCE(ad_soyad, OLD.ad || ' ' || OLD.soyad)
+            WHERE id = OLD.kullanici_id AND rol = 'YOLCU';
+        END IF;
+
+        IF NEW.kullanici_id IS NOT NULL THEN
+            UPDATE kullanicilar
+            SET ad_soyad = NULL
+            WHERE id = NEW.kullanici_id AND rol = 'YOLCU' AND ad_soyad IS NOT NULL;
+        END IF;
+        RETURN NEW;
+
+    ELSIF TG_OP = 'DELETE' THEN
+        IF OLD.kullanici_id IS NOT NULL THEN
+            UPDATE kullanicilar
+            SET ad_soyad = COALESCE(ad_soyad, OLD.ad || ' ' || OLD.soyad)
+            WHERE id = OLD.kullanici_id AND rol = 'YOLCU';
+        END IF;
+        RETURN OLD;
+    END IF;
+
+    RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_yolcu_kullanici_ad_tekillik ON yolcular;
+
+CREATE TRIGGER trg_yolcu_kullanici_ad_tekillik
+AFTER INSERT OR UPDATE OF kullanici_id OR DELETE ON yolcular
+FOR EACH ROW
+EXECUTE FUNCTION fn_yolcu_kullanici_ad_tekillik();
+
+-- =============================================================================
+-- TRIGGER 1: Bagaj Ekleme/Güncelleme İş Kuralları Doğrulaması
+-- (İptal edilmiş bilete veya iptal/tamamlanmış uçuşa aktif bagaj eklenmesini engeller)
+-- =============================================================================
+CREATE OR REPLACE FUNCTION fn_bagaj_dogrula()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_bilet_durumu VARCHAR(20);
+    v_ucus_durumu VARCHAR(20);
+BEGIN
+    IF NEW.durum <> 'IPTAL' THEN
+        SELECT b.bilet_durumu, u.durum
+        INTO v_bilet_durumu, v_ucus_durumu
+        FROM biletler b
+        INNER JOIN ucuslar u ON b.ucus_id = u.id
+        WHERE b.id = NEW.bilet_id;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'HATA: Seçilen bilet bulunamadı.';
+        END IF;
+
+        IF v_bilet_durumu <> 'ONAYLI' THEN
+            RAISE EXCEPTION 'HATA: İptal edilmiş bilete aktif bagaj eklenemez veya güncellenemez.';
+        END IF;
+
+        IF v_ucus_durumu = 'IPTAL' THEN
+            RAISE EXCEPTION 'HATA: İptal edilmiş uçuşa bagaj eklenemez veya güncellenemez.';
+        END IF;
+
+        IF v_ucus_durumu = 'TAMAMLANDI' THEN
+            IF TG_OP = 'INSERT'
+               OR OLD.bilet_id <> NEW.bilet_id
+               OR OLD.agirlik_kg <> NEW.agirlik_kg
+               OR OLD.durum = 'IPTAL' THEN
+                RAISE EXCEPTION 'HATA: Tamamlanmış uçuşa yeni bagaj eklenemez veya ağırlık değiştirilemez.';
+            END IF;
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_bagaj_dogrula ON bagajlar;
+
+CREATE TRIGGER trg_bagaj_dogrula
+BEFORE INSERT OR UPDATE ON bagajlar
+FOR EACH ROW
+EXECUTE FUNCTION fn_bagaj_dogrula();
+
+-- =============================================================================
+-- TRIGGER 2: Bagaj Kargo Yükü Senkronizasyonu (INSERT, UPDATE, DELETE, IPTAL)
 -- =============================================================================
 CREATE OR REPLACE FUNCTION fn_bagaj_kargo_yuku_guncelle()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_ucus_id INT;
     v_eski_ucus_id INT;
     v_yeni_ucus_id INT;
+    v_eski_etkin NUMERIC(10,2) := 0;
+    v_yeni_etkin NUMERIC(10,2) := 0;
+    v_fark NUMERIC(10,2);
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        SELECT ucus_id INTO v_ucus_id
-        FROM biletler
-        WHERE id = NEW.bilet_id;
+        IF NEW.durum <> 'IPTAL' THEN
+            SELECT ucus_id INTO v_yeni_ucus_id
+            FROM biletler
+            WHERE id = NEW.bilet_id;
 
-        IF v_ucus_id IS NOT NULL THEN
-            UPDATE ucuslar
-            SET mevcut_kargo_yuku_kg = mevcut_kargo_yuku_kg + NEW.agirlik_kg
-            WHERE id = v_ucus_id;
+            IF v_yeni_ucus_id IS NOT NULL THEN
+                UPDATE ucuslar
+                SET mevcut_kargo_yuku_kg = mevcut_kargo_yuku_kg + NEW.agirlik_kg
+                WHERE id = v_yeni_ucus_id;
+            END IF;
         END IF;
 
         RETURN NEW;
 
     ELSIF TG_OP = 'DELETE' THEN
-        SELECT ucus_id INTO v_ucus_id
-        FROM biletler
-        WHERE id = OLD.bilet_id;
+        IF OLD.durum <> 'IPTAL' THEN
+            SELECT ucus_id INTO v_eski_ucus_id
+            FROM biletler
+            WHERE id = OLD.bilet_id;
 
-        IF v_ucus_id IS NOT NULL THEN
-            UPDATE ucuslar
-            SET mevcut_kargo_yuku_kg = GREATEST(0, mevcut_kargo_yuku_kg - OLD.agirlik_kg)
-            WHERE id = v_ucus_id;
+            IF v_eski_ucus_id IS NOT NULL THEN
+                UPDATE ucuslar
+                SET mevcut_kargo_yuku_kg = GREATEST(0, mevcut_kargo_yuku_kg - OLD.agirlik_kg)
+                WHERE id = v_eski_ucus_id;
+            END IF;
         END IF;
 
         RETURN OLD;
 
     ELSIF TG_OP = 'UPDATE' THEN
+        IF OLD.durum <> 'IPTAL' THEN
+            v_eski_etkin := OLD.agirlik_kg;
+        END IF;
+
+        IF NEW.durum <> 'IPTAL' THEN
+            v_yeni_etkin := NEW.agirlik_kg;
+        END IF;
+
+        SELECT ucus_id INTO v_eski_ucus_id
+        FROM biletler
+        WHERE id = OLD.bilet_id;
+
         IF OLD.bilet_id = NEW.bilet_id THEN
-            SELECT ucus_id INTO v_ucus_id
-            FROM biletler
-            WHERE id = NEW.bilet_id;
-
-            IF v_ucus_id IS NOT NULL THEN
-                UPDATE ucuslar
-                SET mevcut_kargo_yuku_kg = GREATEST(0, mevcut_kargo_yuku_kg + (NEW.agirlik_kg - OLD.agirlik_kg))
-                WHERE id = v_ucus_id;
-            END IF;
+            v_yeni_ucus_id := v_eski_ucus_id;
         ELSE
-            SELECT ucus_id INTO v_eski_ucus_id
-            FROM biletler
-            WHERE id = OLD.bilet_id;
-
             SELECT ucus_id INTO v_yeni_ucus_id
             FROM biletler
             WHERE id = NEW.bilet_id;
+        END IF;
 
-            IF v_eski_ucus_id IS NOT NULL AND v_eski_ucus_id = v_yeni_ucus_id THEN
+        IF v_eski_ucus_id IS NOT NULL AND v_eski_ucus_id = v_yeni_ucus_id THEN
+            v_fark := v_yeni_etkin - v_eski_etkin;
+            IF v_fark <> 0 THEN
                 UPDATE ucuslar
-                SET mevcut_kargo_yuku_kg = GREATEST(0, mevcut_kargo_yuku_kg + (NEW.agirlik_kg - OLD.agirlik_kg))
+                SET mevcut_kargo_yuku_kg = GREATEST(0, mevcut_kargo_yuku_kg + v_fark)
                 WHERE id = v_yeni_ucus_id;
-            ELSE
-                IF v_eski_ucus_id IS NOT NULL THEN
-                    UPDATE ucuslar
-                    SET mevcut_kargo_yuku_kg = GREATEST(0, mevcut_kargo_yuku_kg - OLD.agirlik_kg)
-                    WHERE id = v_eski_ucus_id;
-                END IF;
+            END IF;
+        ELSE
+            IF v_eski_ucus_id IS NOT NULL AND v_eski_etkin > 0 THEN
+                UPDATE ucuslar
+                SET mevcut_kargo_yuku_kg = GREATEST(0, mevcut_kargo_yuku_kg - v_eski_etkin)
+                WHERE id = v_eski_ucus_id;
+            END IF;
 
-                IF v_yeni_ucus_id IS NOT NULL THEN
-                    UPDATE ucuslar
-                    SET mevcut_kargo_yuku_kg = mevcut_kargo_yuku_kg + NEW.agirlik_kg
-                    WHERE id = v_yeni_ucus_id;
-                END IF;
+            IF v_yeni_ucus_id IS NOT NULL AND v_yeni_etkin > 0 THEN
+                UPDATE ucuslar
+                SET mevcut_kargo_yuku_kg = mevcut_kargo_yuku_kg + v_yeni_etkin
+                WHERE id = v_yeni_ucus_id;
             END IF;
         END IF;
 
@@ -169,6 +323,196 @@ FOR EACH ROW
 EXECUTE FUNCTION fn_bagaj_kargo_yuku_guncelle();
 
 -- =============================================================================
+-- TRIGGER 3: Bilet Koltuk Kapasitesi, Bilet İptali ve Uçuş Değişikliği Senkronu
+-- =============================================================================
+CREATE OR REPLACE FUNCTION fn_bilet_kontrol_ve_kargo_senkron()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_ucus_durumu VARCHAR(20);
+    v_koltuk_kapasitesi INT;
+    v_yeni_mevcut_yuk NUMERIC(10,2);
+    v_yeni_max_kargo NUMERIC(10,2);
+    v_dolu_koltuk INT;
+    v_bagaj_toplam NUMERIC(10,2);
+BEGIN
+    -- Onaylı bilet oluşturuluyorsa, iptalden onaylıya çevriliyorsa veya başka uçuşa taşınıyorsa
+    IF NEW.bilet_durumu = 'ONAYLI' AND (
+        TG_OP = 'INSERT'
+        OR OLD.bilet_durumu <> 'ONAYLI'
+        OR OLD.ucus_id <> NEW.ucus_id
+    ) THEN
+        SELECT u.durum, a.koltuk_kapasitesi, u.mevcut_kargo_yuku_kg, a.max_kargo_kapasitesi_kg
+        INTO v_ucus_durumu, v_koltuk_kapasitesi, v_yeni_mevcut_yuk, v_yeni_max_kargo
+        FROM ucuslar u
+        INNER JOIN ucaklar a ON u.ucak_id = a.id
+        WHERE u.id = NEW.ucus_id
+        FOR UPDATE OF u;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'HATA: Seçilen uçuş bulunamadı.';
+        END IF;
+
+        IF v_ucus_durumu NOT IN ('PLANLANDI', 'AKTIF') THEN
+            RAISE EXCEPTION 'HATA: İptal edilmiş veya tamamlanmış uçuşa onaylı bilet kesilemez.';
+        END IF;
+
+        SELECT COUNT(*)
+        INTO v_dolu_koltuk
+        FROM biletler
+        WHERE ucus_id = NEW.ucus_id
+          AND bilet_durumu = 'ONAYLI'
+          AND (TG_OP = 'INSERT' OR id <> NEW.id);
+
+        IF v_dolu_koltuk >= v_koltuk_kapasitesi THEN
+            RAISE EXCEPTION 'HATA: Uçağın koltuk kapasitesi (% koltuk) dolmuştur!', v_koltuk_kapasitesi;
+        END IF;
+    END IF;
+
+    IF TG_OP = 'UPDATE' THEN
+        -- Bilet ONAYLI -> IPTAL yapıldığında bağlı aktif bagajları da IPTAL et
+        -- BEFORE UPDATE olduğu için bagaj trigger'ı eski uçuşun kargo yükünden otomatik düşer
+        IF OLD.bilet_durumu = 'ONAYLI' AND NEW.bilet_durumu = 'IPTAL' THEN
+            UPDATE bagajlar
+            SET durum = 'IPTAL'
+            WHERE bilet_id = OLD.id
+              AND durum <> 'IPTAL';
+
+        -- Onaylı biletin uçuşu değiştirildiyse aktif bagaj ağırlığını eski uçuştan yeni uçuşa taşı
+        ELSIF OLD.bilet_durumu = 'ONAYLI' AND NEW.bilet_durumu = 'ONAYLI' AND OLD.ucus_id <> NEW.ucus_id THEN
+            SELECT COALESCE(SUM(agirlik_kg), 0)
+            INTO v_bagaj_toplam
+            FROM bagajlar
+            WHERE bilet_id = OLD.id
+              AND durum <> 'IPTAL';
+
+            IF v_bagaj_toplam > 0 THEN
+                IF (v_yeni_mevcut_yuk + v_bagaj_toplam) > v_yeni_max_kargo THEN
+                    RAISE EXCEPTION 'HATA: Yeni uçuşun kargo kapasitesi bu biletin mevcut bagajları (% kg) için yetersiz!', v_bagaj_toplam;
+                END IF;
+
+                UPDATE ucuslar
+                SET mevcut_kargo_yuku_kg = GREATEST(0, mevcut_kargo_yuku_kg - v_bagaj_toplam)
+                WHERE id = OLD.ucus_id;
+
+                UPDATE ucuslar
+                SET mevcut_kargo_yuku_kg = mevcut_kargo_yuku_kg + v_bagaj_toplam
+                WHERE id = NEW.ucus_id;
+            END IF;
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_bilet_kontrol_ve_kargo_senkron ON biletler;
+
+CREATE TRIGGER trg_bilet_kontrol_ve_kargo_senkron
+BEFORE INSERT OR UPDATE ON biletler
+FOR EACH ROW
+EXECUTE FUNCTION fn_bilet_kontrol_ve_kargo_senkron();
+
+-- =============================================================================
+-- TRIGGER 4: Uçak Kapasite Küçültme Koruması
+-- (Mevcut uçuşların kargo yükünün veya onaylı bilet sayısının altına düşürülmesini engeller)
+-- =============================================================================
+CREATE OR REPLACE FUNCTION fn_ucak_kapasite_kontrol()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_max_yuk NUMERIC(10,2);
+    v_max_bilet INT;
+BEGIN
+    SELECT COALESCE(MAX(mevcut_kargo_yuku_kg), 0)
+    INTO v_max_yuk
+    FROM ucuslar
+    WHERE ucak_id = NEW.id
+      AND durum IN ('PLANLANDI', 'AKTIF');
+
+    IF NEW.max_kargo_kapasitesi_kg < v_max_yuk THEN
+        RAISE EXCEPTION 'HATA: Bu uçağa bağlı aktif/planlı uçuşlarda % kg kargo yükü bulunuyor; maksimum kargo kapasitesi bunun altına düşürülemez!', v_max_yuk;
+    END IF;
+
+    SELECT COALESCE(MAX(bilet_sayisi), 0)
+    INTO v_max_bilet
+    FROM (
+        SELECT COUNT(b.id) AS bilet_sayisi
+        FROM ucuslar u
+        LEFT JOIN biletler b ON b.ucus_id = u.id AND b.bilet_durumu = 'ONAYLI'
+        WHERE u.ucak_id = NEW.id
+          AND u.durum IN ('PLANLANDI', 'AKTIF')
+        GROUP BY u.id
+    ) t;
+
+    IF NEW.koltuk_kapasitesi < v_max_bilet THEN
+        RAISE EXCEPTION 'HATA: Bu uçağa bağlı uçuşlarda % onaylı bilet bulunuyor; koltuk kapasitesi bunun altına düşürülemez!', v_max_bilet;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_ucak_kapasite_kontrol ON ucaklar;
+
+CREATE TRIGGER trg_ucak_kapasite_kontrol
+BEFORE UPDATE OF max_kargo_kapasitesi_kg, koltuk_kapasitesi ON ucaklar
+FOR EACH ROW
+EXECUTE FUNCTION fn_ucak_kapasite_kontrol();
+
+-- =============================================================================
+-- TRIGGER 5: Uçuşun Uçağı Değiştirilirken Kapasite Kontrolü
+-- =============================================================================
+CREATE OR REPLACE FUNCTION fn_ucus_ucak_kapasite_kontrol()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_yeni_max_kargo NUMERIC(10,2);
+    v_yeni_koltuk INT;
+    v_onayli_bilet INT;
+BEGIN
+    IF OLD.ucak_id <> NEW.ucak_id THEN
+        SELECT max_kargo_kapasitesi_kg, koltuk_kapasitesi
+        INTO v_yeni_max_kargo, v_yeni_koltuk
+        FROM ucaklar
+        WHERE id = NEW.ucak_id;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'HATA: Seçilen uçak bulunamadı.';
+        END IF;
+
+        IF NEW.mevcut_kargo_yuku_kg > v_yeni_max_kargo THEN
+            RAISE EXCEPTION 'HATA: Seçilen uçağın kargo kapasitesi (% kg), uçuşun mevcut kargo yükünden (% kg) küçük!',
+                v_yeni_max_kargo, NEW.mevcut_kargo_yuku_kg;
+        END IF;
+
+        SELECT COUNT(*)
+        INTO v_onayli_bilet
+        FROM biletler
+        WHERE ucus_id = NEW.id
+          AND bilet_durumu = 'ONAYLI';
+
+        IF v_onayli_bilet > v_yeni_koltuk THEN
+            RAISE EXCEPTION 'HATA: Seçilen uçağın koltuk kapasitesi (% koltuk), uçuşun mevcut onaylı bilet sayısından (% bilet) küçük!',
+                v_yeni_koltuk, v_onayli_bilet;
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_ucus_ucak_kapasite_kontrol ON ucuslar;
+
+CREATE TRIGGER trg_ucus_ucak_kapasite_kontrol
+BEFORE UPDATE OF ucak_id ON ucuslar
+FOR EACH ROW
+EXECUTE FUNCTION fn_ucus_ucak_kapasite_kontrol();
+
+-- =============================================================================
 -- STORED PROCEDURE: Ağırlık ve Kargo Kapasite Kontrolü
 -- =============================================================================
 CREATE OR REPLACE PROCEDURE sp_agirlik_kapasite_kontrol(
@@ -183,9 +527,10 @@ AS $$
 DECLARE
     v_mevcut_yuk NUMERIC(10,2);
     v_max_kapasite NUMERIC(10,2);
+    v_ucus_durumu VARCHAR(20);
 BEGIN
-    SELECT u.mevcut_kargo_yuku_kg, a.max_kargo_kapasitesi_kg
-    INTO v_mevcut_yuk, v_max_kapasite
+    SELECT u.mevcut_kargo_yuku_kg, a.max_kargo_kapasitesi_kg, u.durum
+    INTO v_mevcut_yuk, v_max_kapasite, v_ucus_durumu
     FROM ucuslar u
     INNER JOIN ucaklar a ON u.ucak_id = a.id
     WHERE u.id = p_ucus_id;
@@ -193,14 +538,21 @@ BEGIN
     IF NOT FOUND THEN
         p_onay := FALSE;
         p_kalan_kapasite := 0;
-        p_mesaj := 'Uçuş bulunamadı.';
+        p_mesaj := 'HATA: Uçuş bulunamadı.';
         RETURN;
     END IF;
 
-    IF p_eklenecek_agirlik IS NULL THEN
+    IF p_eklenecek_agirlik IS NULL OR p_eklenecek_agirlik <= 0 THEN
         p_onay := FALSE;
-        p_kalan_kapasite := v_max_kapasite - v_mevcut_yuk;
-        p_mesaj := 'HATA: Geçersiz ağırlık değeri.';
+        p_kalan_kapasite := GREATEST(0, v_max_kapasite - v_mevcut_yuk);
+        p_mesaj := 'HATA: Eklenecek ağırlık 0''dan büyük olmalıdır.';
+        RETURN;
+    END IF;
+
+    IF v_ucus_durumu NOT IN ('PLANLANDI', 'AKTIF') THEN
+        p_onay := FALSE;
+        p_kalan_kapasite := GREATEST(0, v_max_kapasite - v_mevcut_yuk);
+        p_mesaj := 'HATA: İptal edilmiş veya tamamlanmış uçuşa bagaj eklenemez.';
         RETURN;
     END IF;
 
@@ -210,8 +562,115 @@ BEGIN
         p_mesaj := 'Kapasite uygun. Bagaj eklenebilir.';
     ELSE
         p_onay := FALSE;
-        p_kalan_kapasite := v_max_kapasite - v_mevcut_yuk;
+        p_kalan_kapasite := GREATEST(0, v_max_kapasite - v_mevcut_yuk);
         p_mesaj := 'HATA: Uçağın maksimum kargo kapasitesi aşılıyor!';
     END IF;
 END;
 $$;
+
+-- =============================================================================
+-- TRIGGER 6: Audit / İşlem Loglama Trigger'ı (ucuslar, biletler, bagajlar, kullanicilar)
+-- Tüm kritik ekleme, güncelleme ve silme hareketlerini islem_loglari tablosuna yazar.
+-- =============================================================================
+CREATE OR REPLACE FUNCTION fn_islem_logla()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_kayit_id INT;
+    v_aciklama TEXT;
+BEGIN
+    IF TG_TABLE_NAME = 'ucuslar' THEN
+        IF TG_OP = 'INSERT' THEN
+            v_kayit_id := NEW.id;
+            v_aciklama := format('Yeni uçuş eklendi: %s (Durum: %s)', NEW.ucus_kodu, NEW.durum);
+        ELSIF TG_OP = 'UPDATE' THEN
+            v_kayit_id := NEW.id;
+            v_aciklama := format('Uçuş güncellendi: %s | Kargo: %s kg -> %s kg | Durum: %s -> %s',
+                NEW.ucus_kodu, OLD.mevcut_kargo_yuku_kg, NEW.mevcut_kargo_yuku_kg, OLD.durum, NEW.durum);
+        ELSIF TG_OP = 'DELETE' THEN
+            v_kayit_id := OLD.id;
+            v_aciklama := format('Uçuş silindi: %s (Son kargo yükü: %s kg)', OLD.ucus_kodu, OLD.mevcut_kargo_yuku_kg);
+        END IF;
+
+    ELSIF TG_TABLE_NAME = 'biletler' THEN
+        IF TG_OP = 'INSERT' THEN
+            v_kayit_id := NEW.id;
+            v_aciklama := format('Yeni bilet kesildi: PNR=%s | Uçuş#%s | Koltuk=%s | Durum=%s',
+                NEW.pnr_kodu, NEW.ucus_id, NEW.koltuk_no, NEW.bilet_durumu);
+        ELSIF TG_OP = 'UPDATE' THEN
+            v_kayit_id := NEW.id;
+            v_aciklama := format('Bilet güncellendi: PNR=%s | Uçuş#%s -> #%s | Koltuk=%s -> %s | Durum=%s -> %s',
+                NEW.pnr_kodu, OLD.ucus_id, NEW.ucus_id, OLD.koltuk_no, NEW.koltuk_no, OLD.bilet_durumu, NEW.bilet_durumu);
+        ELSIF TG_OP = 'DELETE' THEN
+            v_kayit_id := OLD.id;
+            v_aciklama := format('Bilet silindi: PNR=%s | Uçuş#%s | Koltuk=%s',
+                OLD.pnr_kodu, OLD.ucus_id, OLD.koltuk_no);
+        END IF;
+
+    ELSIF TG_TABLE_NAME = 'bagajlar' THEN
+        IF TG_OP = 'INSERT' THEN
+            v_kayit_id := NEW.id;
+            v_aciklama := format('Yeni bagaj eklendi: %s | Bilet#%s | Ağırlık=%s kg | Tip=%s | Durum=%s',
+                NEW.bagaj_etiket_no, NEW.bilet_id, NEW.agirlik_kg, NEW.bagaj_tipi, NEW.durum);
+        ELSIF TG_OP = 'UPDATE' THEN
+            v_kayit_id := NEW.id;
+            v_aciklama := format('Bagaj güncellendi: %s | Ağırlık=%s -> %s kg | Durum=%s -> %s',
+                NEW.bagaj_etiket_no, OLD.agirlik_kg, NEW.agirlik_kg, OLD.durum, NEW.durum);
+        ELSIF TG_OP = 'DELETE' THEN
+            v_kayit_id := OLD.id;
+            v_aciklama := format('Bagaj silindi: %s | Bilet#%s | Ağırlık=%s kg',
+                OLD.bagaj_etiket_no, OLD.bilet_id, OLD.agirlik_kg);
+        END IF;
+
+    ELSIF TG_TABLE_NAME = 'kullanicilar' THEN
+        IF TG_OP = 'INSERT' THEN
+            v_kayit_id := NEW.id;
+            v_aciklama := format('Yeni kullanıcı oluşturuldu: %s (Rol: %s)', NEW.kullanici_adi, NEW.rol);
+        ELSIF TG_OP = 'UPDATE' THEN
+            -- 3NF tekillik trigger'ının yolcu kaydı sırasında ad_soyad'ı NULL yapmasını gereksiz loglama
+            IF OLD.kullanici_adi = NEW.kullanici_adi
+               AND OLD.rol = NEW.rol
+               AND OLD.sifre = NEW.sifre
+               AND NEW.ad_soyad IS NULL THEN
+                RETURN NEW;
+            END IF;
+            v_kayit_id := NEW.id;
+            v_aciklama := format('Kullanıcı güncellendi: %s (Rol: %s -> %s)', NEW.kullanici_adi, OLD.rol, NEW.rol);
+        ELSIF TG_OP = 'DELETE' THEN
+            v_kayit_id := OLD.id;
+            v_aciklama := format('Kullanıcı silindi: %s (Rol: %s)', OLD.kullanici_adi, OLD.rol);
+        END IF;
+    END IF;
+
+    IF v_kayit_id IS NOT NULL THEN
+        INSERT INTO islem_loglari (tablo_adi, islem_tipi, kayit_id, aciklama)
+        VALUES (TG_TABLE_NAME, TG_OP, v_kayit_id, v_aciklama);
+    END IF;
+
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_log_ucuslar ON ucuslar;
+CREATE TRIGGER trg_log_ucuslar
+AFTER INSERT OR UPDATE OR DELETE ON ucuslar
+FOR EACH ROW EXECUTE FUNCTION fn_islem_logla();
+
+DROP TRIGGER IF EXISTS trg_log_biletler ON biletler;
+CREATE TRIGGER trg_log_biletler
+AFTER INSERT OR UPDATE OR DELETE ON biletler
+FOR EACH ROW EXECUTE FUNCTION fn_islem_logla();
+
+DROP TRIGGER IF EXISTS trg_log_bagajlar ON bagajlar;
+CREATE TRIGGER trg_log_bagajlar
+AFTER INSERT OR UPDATE OR DELETE ON bagajlar
+FOR EACH ROW EXECUTE FUNCTION fn_islem_logla();
+
+DROP TRIGGER IF EXISTS trg_log_kullanicilar ON kullanicilar;
+CREATE TRIGGER trg_log_kullanicilar
+AFTER INSERT OR UPDATE OR DELETE ON kullanicilar
+FOR EACH ROW EXECUTE FUNCTION fn_islem_logla();

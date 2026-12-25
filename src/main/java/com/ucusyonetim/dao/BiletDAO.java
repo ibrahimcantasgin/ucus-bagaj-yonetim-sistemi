@@ -37,6 +37,30 @@ public class BiletDAO {
         return liste;
     }
 
+    public List<Bilet> ara(String aranan) throws SQLException {
+        if (aranan == null || aranan.trim().isEmpty()) {
+            return tumunuGetir();
+        }
+        List<Bilet> liste = new ArrayList<>();
+        String desen = "%" + aranan.trim() + "%";
+        String sql = BASE_SELECT +
+                "WHERE b.pnr_kodu ILIKE ? OR u.ucus_kodu ILIKE ? OR b.koltuk_no ILIKE ? " +
+                "   OR b.bilet_durumu ILIKE ? OR (y.ad || ' ' || y.soyad) ILIKE ? OR y.tc_kimlik_no ILIKE ? " +
+                "ORDER BY b.id";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int i = 1; i <= 6; i++) {
+                ps.setString(i, desen);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    liste.add(mapRow(rs));
+                }
+            }
+        }
+        return liste;
+    }
+
     public List<Bilet> yolcuyaGoreGetir(int yolcuId) throws SQLException {
         List<Bilet> liste = new ArrayList<>();
         String sql = BASE_SELECT + "WHERE b.yolcu_id = ? ORDER BY b.id DESC";
@@ -52,9 +76,22 @@ public class BiletDAO {
         return liste;
     }
 
+    public List<Bilet> onayliAktifBiletleriGetir() throws SQLException {
+        List<Bilet> liste = new ArrayList<>();
+        String sql = BASE_SELECT + "WHERE b.bilet_durumu = 'ONAYLI' AND u.durum IN ('PLANLANDI', 'AKTIF') ORDER BY b.id";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                liste.add(mapRow(rs));
+            }
+        }
+        return liste;
+    }
+
     public List<Bilet> yolcununOnayliBiletleriniGetir(int yolcuId) throws SQLException {
         List<Bilet> liste = new ArrayList<>();
-        String sql = BASE_SELECT + "WHERE b.yolcu_id = ? AND b.bilet_durumu = 'ONAYLI' ORDER BY b.id DESC";
+        String sql = BASE_SELECT + "WHERE b.yolcu_id = ? AND b.bilet_durumu = 'ONAYLI' AND u.durum IN ('PLANLANDI', 'AKTIF') ORDER BY b.id DESC";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, yolcuId);

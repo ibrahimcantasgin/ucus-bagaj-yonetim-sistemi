@@ -20,6 +20,9 @@ public class RaporPanel extends JPanel {
     private final DefaultTableModel tableModel;
     private final JTable table;
     private final JComboBox<UcusFiltreItem> cmbUcusFiltre = new JComboBox<>();
+    private final JComboBox<String> cmbLogTabloFiltre = new JComboBox<>(new String[]{
+            "TUMU", "ucuslar", "biletler", "bagajlar", "kullanicilar"
+    });
     private final JLabel lblDurum = new JLabel("Bir rapor seçerek sorguyu çalıştırabilirsiniz.");
 
     private static class UcusFiltreItem {
@@ -53,15 +56,20 @@ public class RaporPanel extends JPanel {
         JButton btnDoluluk = new JButton("Uçuş Bazlı Kargo Doluluk Oranları");
         JButton btnYolcuBagaj = new JButton("Uçuşa Göre Yolcu ve Bagaj Listesi");
         JButton btnHavalimaniSefer = new JButton("Havalimanı Bazlı Sefer Sayıları");
+        JButton btnIslemLoglari = new JButton("Sistem İşlem Logları (Audit Trigger)");
 
         butonPanel.add(btnDoluluk);
         butonPanel.add(btnYolcuBagaj);
         butonPanel.add(btnHavalimaniSefer);
+        butonPanel.add(btnIslemLoglari);
 
         JPanel filtrePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
-        filtrePanel.add(new JLabel("Yolcu/Bagaj Raporu Uçuş Filtresi:"));
-        cmbUcusFiltre.setPreferredSize(new Dimension(320, 26));
+        filtrePanel.add(new JLabel("Yolcu/Bagaj Uçuş Filtresi:"));
+        cmbUcusFiltre.setPreferredSize(new Dimension(260, 26));
         filtrePanel.add(cmbUcusFiltre);
+        filtrePanel.add(new JLabel("Log Tablo Filtresi:"));
+        cmbLogTabloFiltre.setPreferredSize(new Dimension(140, 26));
+        filtrePanel.add(cmbLogTabloFiltre);
         JButton btnFiltreYenile = new JButton("Listeyi Yenile");
         filtrePanel.add(btnFiltreYenile);
 
@@ -88,6 +96,7 @@ public class RaporPanel extends JPanel {
         btnDoluluk.addActionListener(e -> kargoDolulukRaporuCalistir());
         btnYolcuBagaj.addActionListener(e -> yolcuBagajRaporuCalistir());
         btnHavalimaniSefer.addActionListener(e -> havalimaniSeferRaporuCalistir());
+        btnIslemLoglari.addActionListener(e -> islemLoglariRaporuCalistir());
         btnFiltreYenile.addActionListener(e -> verileriYukle());
 
         verileriYukle();
@@ -134,6 +143,17 @@ public class RaporPanel extends JPanel {
             tabloyuDoldur("Havalimanı Bazlı Sefer Sayıları", sonuc);
         } catch (SQLException ex) {
             hataGoster("Rapor çalıştırılırken hata oluştu:\n" + ex.getMessage());
+        }
+    }
+
+    private void islemLoglariRaporuCalistir() {
+        try {
+            String tablo = (String) cmbLogTabloFiltre.getSelectedItem();
+            RaporSonucu sonuc = raporDAO.islemLoglariRaporu(tablo);
+            String baslik = "Sistem İşlem Logları (Audit Trigger)" + (tablo != null ? " [" + tablo + "]" : "");
+            tabloyuDoldur(baslik, sonuc);
+        } catch (SQLException ex) {
+            hataGoster("İşlem logları yüklenirken hata oluştu:\n" + ex.getMessage());
         }
     }
 

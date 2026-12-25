@@ -15,6 +15,7 @@ public class LoginFrame extends JFrame {
     private final JTextField txtKullaniciAdi = new JTextField(18);
     private final JPasswordField txtSifre = new JPasswordField(18);
     private final JButton btnGiris = new JButton("Giriş Yap");
+    private final JButton btnKayitOl = new JButton("Yeni Yolcu Kaydı");
 
     public LoginFrame() {
         setTitle("İç Hatlar Uçuş Operasyon ve Bagaj Yönetim Sistemi — Giriş");
@@ -54,9 +55,13 @@ public class LoginFrame extends JFrame {
 
         gbc.gridx = 0; gbc.gridy = 2; gbc.gridwidth = 2;
         gbc.insets = new Insets(14, 6, 6, 6);
-        btnGiris.setPreferredSize(new Dimension(160, 34));
+        JPanel actionPanel = new JPanel(new GridLayout(1, 2, 10, 0));
+        btnGiris.setPreferredSize(new Dimension(150, 34));
         btnGiris.setFont(btnGiris.getFont().deriveFont(Font.BOLD, 13f));
-        formPanel.add(btnGiris, gbc);
+        btnKayitOl.setPreferredSize(new Dimension(150, 34));
+        actionPanel.add(btnGiris);
+        actionPanel.add(btnKayitOl);
+        formPanel.add(actionPanel, gbc);
 
         rootPanel.add(formPanel, BorderLayout.CENTER);
 
@@ -75,6 +80,27 @@ public class LoginFrame extends JFrame {
         getRootPane().setDefaultButton(btnGiris);
 
         btnGiris.addActionListener(e -> girisIslemi());
+        btnKayitOl.addActionListener(e -> kayitPenceresiAc());
+    }
+
+    private void kayitPenceresiAc() {
+        RegisterDialog dialog = new RegisterDialog(this);
+        dialog.setVisible(true);
+        Kullanici yeniKullanici = dialog.getOlusturulanKullanici();
+        if (yeniKullanici != null) {
+            int secim = JOptionPane.showConfirmDialog(this,
+                    "Yeni oluşturduğunuz hesapla hemen giriş yapmak ister misiniz?",
+                    "Hemen Giriş Yap", JOptionPane.YES_NO_OPTION);
+            if (secim == JOptionPane.YES_OPTION) {
+                PassengerDashboardFrame passengerFrame = new PassengerDashboardFrame(yeniKullanici);
+                passengerFrame.setVisible(true);
+                dispose();
+            } else {
+                txtKullaniciAdi.setText(yeniKullanici.getKullaniciAdi());
+                txtSifre.setText("");
+                txtSifre.requestFocus();
+            }
+        }
     }
 
     private void girisIslemi() {

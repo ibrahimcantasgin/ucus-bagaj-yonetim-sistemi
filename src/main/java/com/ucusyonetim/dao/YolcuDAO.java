@@ -27,6 +27,29 @@ public class YolcuDAO {
         return liste;
     }
 
+    public List<Yolcu> ara(String aranan) throws SQLException {
+        if (aranan == null || aranan.trim().isEmpty()) {
+            return tumunuGetir();
+        }
+        List<Yolcu> liste = new ArrayList<>();
+        String desen = "%" + aranan.trim() + "%";
+        String sql = "SELECT id, kullanici_id, tc_kimlik_no, ad, soyad, telefon, email FROM yolcular " +
+                "WHERE tc_kimlik_no ILIKE ? OR ad ILIKE ? OR soyad ILIKE ? OR (ad || ' ' || soyad) ILIKE ? " +
+                "   OR COALESCE(telefon, '') ILIKE ? OR COALESCE(email, '') ILIKE ? ORDER BY id";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int i = 1; i <= 6; i++) {
+                ps.setString(i, desen);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    liste.add(mapRow(rs));
+                }
+            }
+        }
+        return liste;
+    }
+
     public Yolcu kullaniciIdIleGetir(int kullaniciId) throws SQLException {
         String sql = "SELECT id, kullanici_id, tc_kimlik_no, ad, soyad, telefon, email " +
                 "FROM yolcular WHERE kullanici_id = ?";

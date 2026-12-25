@@ -37,6 +37,7 @@ public class UcusPanel extends JPanel {
     private final JTextField txtKalkisZamani = new JTextField(16);
     private final JTextField txtVarisZamani = new JTextField(16);
     private final JComboBox<String> cmbDurum = new JComboBox<>(new String[]{"PLANLANDI", "AKTIF", "TAMAMLANDI", "IPTAL"});
+    private final JTextField txtArama = new JTextField(16);
 
     private List<Ucus> ucusListesi = new ArrayList<>();
     private Integer seciliId = null;
@@ -102,9 +103,21 @@ public class UcusPanel extends JPanel {
         buttonPanel.add(btnTemizle);
         buttonPanel.add(btnYenile);
 
+        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
+        aramaPanel.add(new JLabel("Ara (Uçuş / Şehir / Uçak / Durum):"));
+        aramaPanel.add(txtArama);
+        JButton btnAra = new JButton("Ara");
+        JButton btnTumu = new JButton("Tümü");
+        aramaPanel.add(btnAra);
+        aramaPanel.add(btnTumu);
+
+        JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.add(buttonPanel, BorderLayout.WEST);
+        toolbar.add(aramaPanel, BorderLayout.EAST);
+
         JPanel ustPanel = new JPanel(new BorderLayout(5, 5));
         ustPanel.add(formPanel, BorderLayout.CENTER);
-        ustPanel.add(buttonPanel, BorderLayout.SOUTH);
+        ustPanel.add(toolbar, BorderLayout.SOUTH);
         add(ustPanel, BorderLayout.NORTH);
 
         // Tablo (mevcut_kargo_yuku_kg ve max_kargo_kapasitesi_kg yan yana!)
@@ -134,6 +147,9 @@ public class UcusPanel extends JPanel {
         btnSil.addActionListener(e -> sil());
         btnTemizle.addActionListener(e -> formuTemizle());
         btnYenile.addActionListener(e -> verileriYukle());
+        btnAra.addActionListener(e -> verileriYukle());
+        txtArama.addActionListener(e -> verileriYukle());
+        btnTumu.addActionListener(e -> { txtArama.setText(""); verileriYukle(); });
 
         varsayilanZamanlariDoldur();
         verileriYukle();
@@ -160,7 +176,7 @@ public class UcusPanel extends JPanel {
             }
 
             // Tabloyu güncelle
-            ucusListesi = ucusDAO.tumunuGetir();
+            ucusListesi = ucusDAO.ara(txtArama.getText());
             tableModel.setRowCount(0);
             for (Ucus u : ucusListesi) {
                 tableModel.addRow(new Object[]{

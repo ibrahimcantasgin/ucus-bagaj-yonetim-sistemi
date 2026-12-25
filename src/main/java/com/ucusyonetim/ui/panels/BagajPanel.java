@@ -29,7 +29,8 @@ public class BagajPanel extends JPanel {
     private final JTextField txtEtiketNo = new JTextField(14);
     private final JTextField txtAgirlik = new JTextField(10);
     private final JComboBox<String> cmbTip = new JComboBox<>(new String[]{"KABIN_DISI", "KABIN", "OZEL_KARGO"});
-    private final JComboBox<String> cmbDurum = new JComboBox<>(new String[]{"TESLIM_ALINDI", "YUKLENDI", "TESLIM_EDILDI"});
+    private final JComboBox<String> cmbDurum = new JComboBox<>(new String[]{"TESLIM_ALINDI", "YUKLENDI", "TESLIM_EDILDI", "IPTAL"});
+    private final JTextField txtArama = new JTextField(15);
 
     private List<Bagaj> bagajListesi = new ArrayList<>();
     private Integer seciliId = null;
@@ -96,9 +97,21 @@ public class BagajPanel extends JPanel {
         buttonPanel.add(btnTemizle);
         buttonPanel.add(btnYenile);
 
+        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
+        aramaPanel.add(new JLabel("Ara (Etiket / PNR / Uçuş / Yolcu):"));
+        aramaPanel.add(txtArama);
+        JButton btnAra = new JButton("Ara");
+        JButton btnTumu = new JButton("Tümü");
+        aramaPanel.add(btnAra);
+        aramaPanel.add(btnTumu);
+
+        JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.add(buttonPanel, BorderLayout.WEST);
+        toolbar.add(aramaPanel, BorderLayout.EAST);
+
         JPanel ustPanel = new JPanel(new BorderLayout(5, 5));
         ustPanel.add(formPanel, BorderLayout.CENTER);
-        ustPanel.add(buttonPanel, BorderLayout.SOUTH);
+        ustPanel.add(toolbar, BorderLayout.SOUTH);
         add(ustPanel, BorderLayout.NORTH);
 
         // Tablo
@@ -128,19 +141,22 @@ public class BagajPanel extends JPanel {
         btnSil.addActionListener(e -> sil());
         btnTemizle.addActionListener(e -> formuTemizle());
         btnYenile.addActionListener(e -> verileriYukle());
+        btnAra.addActionListener(e -> verileriYukle());
+        txtArama.addActionListener(e -> verileriYukle());
+        btnTumu.addActionListener(e -> { txtArama.setText(""); verileriYukle(); });
 
         verileriYukle();
     }
 
     public void verileriYukle() {
         try {
-            List<Bilet> biletler = biletDAO.tumunuGetir();
+            List<Bilet> biletler = biletDAO.onayliAktifBiletleriGetir();
             cmbBilet.removeAllItems();
             for (Bilet b : biletler) {
                 cmbBilet.addItem(b);
             }
 
-            bagajListesi = bagajDAO.tumunuGetir();
+            bagajListesi = bagajDAO.ara(txtArama.getText());
             tableModel.setRowCount(0);
             for (Bagaj bg : bagajListesi) {
                 tableModel.addRow(new Object[]{
@@ -174,6 +190,7 @@ public class BagajPanel extends JPanel {
                 return;
             }
         }
+        cmbBilet.setSelectedIndex(-1);
     }
 
     private void ekle() {
@@ -267,7 +284,7 @@ public class BagajPanel extends JPanel {
         String durum = (String) cmbDurum.getSelectedItem();
 
         if (seciliBilet == null || etiket.isEmpty() || agirlikStr.isEmpty()) {
-            uyariGoster("Bilet, bagaj etiket numarası ve ağırlık alanları zorunludur.");
+            uyariGoster("Onaylı ve aktif bir bilet, bagaj etiket numarası ve ağırlık alanları zorunludur.");
             return null;
         }
 

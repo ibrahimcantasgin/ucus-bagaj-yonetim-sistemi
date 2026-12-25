@@ -5,6 +5,7 @@ import com.ucusyonetim.ui.panels.BagajPanel;
 import com.ucusyonetim.ui.panels.BiletPanel;
 import com.ucusyonetim.ui.panels.HavalimaniPanel;
 import com.ucusyonetim.ui.panels.KapasiteKontrolPanel;
+import com.ucusyonetim.ui.panels.KullaniciPanel;
 import com.ucusyonetim.ui.panels.RaporPanel;
 import com.ucusyonetim.ui.panels.UcakPanel;
 import com.ucusyonetim.ui.panels.UcusPanel;
@@ -22,6 +23,7 @@ public class AdminDashboardFrame extends JFrame {
     private final HavalimaniPanel havalimaniPanel;
     private final UcakPanel ucakPanel;
     private final UcusPanel ucusPanel;
+    private final KullaniciPanel kullaniciPanel;
     private final YolcuPanel yolcuPanel;
     private final BiletPanel biletPanel;
     private final BagajPanel bagajPanel;
@@ -63,11 +65,16 @@ public class AdminDashboardFrame extends JFrame {
         ucakPanel = new UcakPanel();
         ucusPanel = new UcusPanel();
         yolcuPanel = new YolcuPanel();
-        biletPanel = new BiletPanel();
+        kullaniciPanel = new KullaniciPanel(kullanici.getId(), () -> yolcuPanel.verileriYukle());
         kapasiteKontrolPanel = new KapasiteKontrolPanel();
         raporPanel = new RaporPanel();
         bagajPanel = new BagajPanel(() -> {
             ucusPanel.verileriYukle();
+            kapasiteKontrolPanel.verileriYukle();
+        });
+        biletPanel = new BiletPanel(() -> {
+            ucusPanel.verileriYukle();
+            bagajPanel.verileriYukle();
             kapasiteKontrolPanel.verileriYukle();
         });
 
@@ -75,6 +82,7 @@ public class AdminDashboardFrame extends JFrame {
         tabbedPane.addTab("Havalimanları", havalimaniPanel);
         tabbedPane.addTab("Uçaklar", ucakPanel);
         tabbedPane.addTab("Uçuşlar", ucusPanel);
+        tabbedPane.addTab("Kullanıcılar", kullaniciPanel);
         tabbedPane.addTab("Yolcular", yolcuPanel);
         tabbedPane.addTab("Biletler", biletPanel);
         tabbedPane.addTab("Bagajlar", bagajPanel);
@@ -89,6 +97,8 @@ public class AdminDashboardFrame extends JFrame {
                 ucakPanel.verileriYukle();
             } else if (selected == ucusPanel) {
                 ucusPanel.verileriYukle();
+            } else if (selected == kullaniciPanel) {
+                kullaniciPanel.verileriYukle();
             } else if (selected == yolcuPanel) {
                 yolcuPanel.verileriYukle();
             } else if (selected == biletPanel) {

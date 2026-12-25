@@ -6,10 +6,14 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
 public class RaporDAO {
+
+    private static final DateTimeFormatter LOG_ZAMAN_FORMATI = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     public static class RaporSonucu {
         private final String[] kolonlar;
@@ -99,7 +103,7 @@ public class RaporDAO {
                 "INNER JOIN havalimanlari hk ON u.kalkis_havalimani_id = hk.id " +
                 "INNER JOIN havalimanlari hv ON u.varis_havalimani_id = hv.id " +
                 "INNER JOIN yolcular y ON b.yolcu_id = y.id " +
-                "LEFT JOIN bagajlar bg ON bg.bilet_id = b.id " +
+                "LEFT JOIN bagajlar bg ON bg.bilet_id = b.id AND bg.durum <> 'IPTAL' " +
                 (ucusId != null ? "WHERE u.id = ? " : "") +
                 "GROUP BY u.ucus_kodu, hk.iata_kodu, hv.iata_kodu, b.pnr_kodu, y.ad, y.soyad, y.tc_kimlik_no, b.koltuk_no, b.bilet_durumu " +
                 "ORDER BY u.ucus_kodu, b.koltuk_no";
@@ -162,6 +166,46 @@ public class RaporDAO {
                         rs.getInt("varis_sayisi"),
                         rs.getInt("toplam_sefer")
                 });
+            }
+        }
+        return new RaporSonucu(kolonlar, satirlar);
+    }
+
+    /**
+     * Rapor 4: Sistem İşlem Logları (Audit Trigger Kayıtları)
+     */
+    public RaporSonucu islemLoglariRaporu(String tabloFiltre) throws SQLException {
+        String[] kolonlar = {
+                "Log ID", "Tablo", "İşlem Tipi", "Kayıt ID", "Açıklama", "İşlem Zamanı"
+        };
+
+        boolean filtreVar = tabloFiltre != null && !tabloFiltre.isBlank() && !"TUMU".equals(tabloFiltre);
+        String sql =
+                "SELECT id, tablo_adi, islem_tipi, kayit_id, aciklama, islem_zamani " +
+                "FROM islem_loglari " +
+                (filtreVar ? "WHERE tablo_adi = ? " : "") +
+                "ORDER BY id DESC " +
+                "LIMIT 200";
+
+        List<Object[]> satirlar = new ArrayList<>();
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            if (filtreVar) {
+                ps.setString(1, tabloFiltre);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Timestamp ts = rs.getTimestamp("islem_zamani");
+                    String zaman = (ts != null) ? ts.toLocalDateTime().format(LOG_ZAMAN_FORMATI) : "-";
+                    satirlar.add(new Object[]{
+                            rs.getInt("id"),
+                            rs.getString("tablo_adi"),
+                            rs.getString("islem_tipi"),
+                            rs.getInt("kayit_id"),
+                            rs.getString("aciklama"),
+                            zaman
+                    });
+                }
             }
         }
         return new RaporSonucu(kolonlar, satirlar);

@@ -43,6 +43,7 @@ public class PassengerDashboardFrame extends JFrame {
     private JTable ucusTable;
     private List<Ucus> aktifUcusListesi = new ArrayList<>();
     private final JTextField txtYeniKoltuk = new JTextField(8);
+    private final JTextField txtUcusArama = new JTextField(16);
 
     // 2. Sekme: Biletlerim
     private DefaultTableModel biletTableModel;
@@ -125,14 +126,27 @@ public class PassengerDashboardFrame extends JFrame {
         JPanel panel = new JPanel(new BorderLayout(10, 10));
         panel.setBorder(new EmptyBorder(12, 12, 12, 12));
 
-        JPanel islemPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
-        islemPanel.setBorder(BorderFactory.createTitledBorder("Seçili Uçuşa Yeni Bilet Oluştur"));
-        islemPanel.add(new JLabel("Koltuk No (örn: 15A):"));
-        islemPanel.add(txtYeniKoltuk);
+        JPanel islemPanel = new JPanel(new BorderLayout(8, 4));
+        islemPanel.setBorder(BorderFactory.createTitledBorder("Seçili Uçuşa Yeni Bilet Oluştur / Uçuş Ara"));
+
+        JPanel biletSolPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        biletSolPanel.add(new JLabel("Koltuk No (örn: 15A):"));
+        biletSolPanel.add(txtYeniKoltuk);
         JButton btnBiletOlustur = new JButton("Seçili Uçuşa Bilet Al");
-        JButton btnYenile = new JButton("Uçuşları Yenile");
-        islemPanel.add(btnBiletOlustur);
-        islemPanel.add(btnYenile);
+        JButton btnYenile = new JButton("Yenile");
+        biletSolPanel.add(btnBiletOlustur);
+        biletSolPanel.add(btnYenile);
+
+        JPanel aramaSagPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
+        aramaSagPanel.add(new JLabel("Uçuş Ara (Kod / Şehir):"));
+        aramaSagPanel.add(txtUcusArama);
+        JButton btnUcusAra = new JButton("Ara");
+        JButton btnUcusTumu = new JButton("Tümü");
+        aramaSagPanel.add(btnUcusAra);
+        aramaSagPanel.add(btnUcusTumu);
+
+        islemPanel.add(biletSolPanel, BorderLayout.WEST);
+        islemPanel.add(aramaSagPanel, BorderLayout.EAST);
 
         panel.add(islemPanel, BorderLayout.NORTH);
 
@@ -153,6 +167,9 @@ public class PassengerDashboardFrame extends JFrame {
 
         btnBiletOlustur.addActionListener(e -> yeniBiletOlustur());
         btnYenile.addActionListener(e -> aktifUcuslariYukle());
+        btnUcusAra.addActionListener(e -> aktifUcuslariYukle());
+        txtUcusArama.addActionListener(e -> aktifUcuslariYukle());
+        btnUcusTumu.addActionListener(e -> { txtUcusArama.setText(""); aktifUcuslariYukle(); });
 
         return panel;
     }
@@ -276,7 +293,7 @@ public class PassengerDashboardFrame extends JFrame {
 
     private void aktifUcuslariYukle() {
         try {
-            aktifUcusListesi = ucusDAO.aktifVePlanlananlariGetir();
+            aktifUcusListesi = ucusDAO.aktifVePlanlananAra(txtUcusArama.getText());
             ucusTableModel.setRowCount(0);
             for (Ucus u : aktifUcusListesi) {
                 ucusTableModel.addRow(new Object[]{
@@ -374,7 +391,7 @@ public class PassengerDashboardFrame extends JFrame {
                             "\nPNR Kodu: " + pnr + "\nKoltuk: " + koltukNo,
                     "Bilet Oluşturuldu", JOptionPane.INFORMATION_MESSAGE);
         } catch (SQLException ex) {
-            hataGoster("Bilet oluşturulamadı (seçilen koltuk dolu olabilir):\n" + ex.getMessage());
+            hataGoster("Bilet oluşturulamadı:\n" + ex.getMessage());
         }
     }
 
@@ -391,7 +408,8 @@ public class PassengerDashboardFrame extends JFrame {
         }
 
         int onay = JOptionPane.showConfirmDialog(this,
-                seciliBilet.getPnrKodu() + " PNR kodlu biletinizi iptal etmek istediğinize emin misiniz?",
+                seciliBilet.getPnrKodu() + " PNR kodlu biletinizi iptal etmek istediğinize emin misiniz?\n" +
+                        "(Bu bilete bağlı bagajlar da iptal edilecek ve uçuş kargo yükünden düşülecektir.)",
                 "Bilet İptal Onayı", JOptionPane.YES_NO_OPTION);
         if (onay != JOptionPane.YES_OPTION) {
             return;
@@ -477,6 +495,10 @@ public class PassengerDashboardFrame extends JFrame {
             return;
         }
         Bagaj mevcut = bagajlarimListesi.get(row);
+        if ("IPTAL".equals(mevcut.getDurum())) {
+            uyariGoster("İptal edilmiş bir bagaj kaydı güncellenemez.");
+            return;
+        }
         BigDecimal yeniAgirlik = agirlikOku();
         if (yeniAgirlik == null) {
             return;

@@ -27,6 +27,7 @@ public class YolcuPanel extends JPanel {
     private final JTextField txtSoyad = new JTextField(16);
     private final JTextField txtTelefon = new JTextField(16);
     private final JTextField txtEmail = new JTextField(20);
+    private final JTextField txtArama = new JTextField(16);
 
     private List<Yolcu> yolcuListesi = new ArrayList<>();
     private Integer seciliId = null;
@@ -105,9 +106,21 @@ public class YolcuPanel extends JPanel {
         buttonPanel.add(btnTemizle);
         buttonPanel.add(btnYenile);
 
+        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
+        aramaPanel.add(new JLabel("Ara (TC / Ad Soyad / E-posta):"));
+        aramaPanel.add(txtArama);
+        JButton btnAra = new JButton("Ara");
+        JButton btnTumu = new JButton("Tümü");
+        aramaPanel.add(btnAra);
+        aramaPanel.add(btnTumu);
+
+        JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.add(buttonPanel, BorderLayout.WEST);
+        toolbar.add(aramaPanel, BorderLayout.EAST);
+
         JPanel ustPanel = new JPanel(new BorderLayout(5, 5));
         ustPanel.add(formPanel, BorderLayout.CENTER);
-        ustPanel.add(buttonPanel, BorderLayout.SOUTH);
+        ustPanel.add(toolbar, BorderLayout.SOUTH);
         add(ustPanel, BorderLayout.NORTH);
 
         // Tablo
@@ -134,6 +147,9 @@ public class YolcuPanel extends JPanel {
         btnSil.addActionListener(e -> sil());
         btnTemizle.addActionListener(e -> formuTemizle());
         btnYenile.addActionListener(e -> verileriYukle());
+        btnAra.addActionListener(e -> verileriYukle());
+        txtArama.addActionListener(e -> verileriYukle());
+        btnTumu.addActionListener(e -> { txtArama.setText(""); verileriYukle(); });
 
         verileriYukle();
     }
@@ -147,7 +163,7 @@ public class YolcuPanel extends JPanel {
                 cmbKullanici.addItem(new KullaniciSecenek(k.getId(), k.getKullaniciAdi() + " (" + k.getAdSoyad() + ")"));
             }
 
-            yolcuListesi = yolcuDAO.tumunuGetir();
+            yolcuListesi = yolcuDAO.ara(txtArama.getText());
             tableModel.setRowCount(0);
             for (Yolcu y : yolcuListesi) {
                 tableModel.addRow(new Object[]{
