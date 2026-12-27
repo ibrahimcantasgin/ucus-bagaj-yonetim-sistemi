@@ -48,7 +48,7 @@ public class BiletDAO {
     private static final String BASE_SELECT =
             "SELECT b.id, b.pnr_kodu, b.ucus_id, b.yolcu_id, b.koltuk_no, b.bilet_durumu, " +
             "       b.beyan_bagaj_kg, b.baz_fiyat, b.indirim_orani, b.ek_bagaj_ucreti, b.odenen_fiyat, b.indirim_aciklamasi, " +
-            "       u.ucus_kodu, " +
+            "       u.ucus_kodu, u.kalkis_zamani, u.varis_zamani, u.durum AS ucus_durumu, " +
             "       (hk.iata_kodu || ' -> ' || hv.iata_kodu) AS guzergah, " +
             "       (y.ad || ' ' || y.soyad) AS yolcu_ad_soyad, " +
             "       y.tc_kimlik_no AS yolcu_tc, " +
@@ -94,7 +94,7 @@ public class BiletDAO {
 
     public List<Bilet> tumunuGetir() throws SQLException {
         List<Bilet> liste = new ArrayList<>();
-        String sql = BASE_SELECT + "ORDER BY b.id";
+        String sql = BASE_SELECT + "ORDER BY u.kalkis_zamani, b.id";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
@@ -113,11 +113,11 @@ public class BiletDAO {
         String desen = "%" + aranan.trim() + "%";
         String sql = BASE_SELECT +
                 "WHERE b.pnr_kodu ILIKE ? OR u.ucus_kodu ILIKE ? OR b.koltuk_no ILIKE ? " +
-                "   OR b.bilet_durumu ILIKE ? OR (y.ad || ' ' || y.soyad) ILIKE ? OR y.tc_kimlik_no ILIKE ? " +
-                "ORDER BY b.id";
+                "   OR b.bilet_durumu ILIKE ? OR u.durum ILIKE ? OR (y.ad || ' ' || y.soyad) ILIKE ? OR y.tc_kimlik_no ILIKE ? " +
+                "ORDER BY u.kalkis_zamani, b.id";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            for (int i = 1; i <= 6; i++) {
+            for (int i = 1; i <= 7; i++) {
                 ps.setString(i, desen);
             }
             try (ResultSet rs = ps.executeQuery()) {
@@ -131,7 +131,13 @@ public class BiletDAO {
 
     public List<Bilet> yolcuyaGoreGetir(int yolcuId) throws SQLException {
         List<Bilet> liste = new ArrayList<>();
-        String sql = BASE_SELECT + "WHERE b.yolcu_id = ? ORDER BY b.id DESC";
+        String sql = BASE_SELECT +
+                "WHERE b.yolcu_id = ? " +
+                "ORDER BY CASE " +
+                "            WHEN b.bilet_durumu = 'ONAYLI' AND u.durum IN ('AKTIF', 'PLANLANDI') THEN 0 " +
+                "            WHEN b.bilet_durumu = 'ONAYLI' AND u.durum = 'TAMAMLANDI' THEN 1 " +
+                "            ELSE 2 " +
+                "         END, u.kalkis_zamani ASC, b.id DESC";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, yolcuId);
@@ -159,7 +165,7 @@ public class BiletDAO {
 
     public List<Bilet> yolcununOnayliBiletleriniGetir(int yolcuId) throws SQLException {
         List<Bilet> liste = new ArrayList<>();
-        String sql = BASE_SELECT + "WHERE b.yolcu_id = ? AND b.bilet_durumu = 'ONAYLI' AND u.durum IN ('PLANLANDI', 'AKTIF') ORDER BY b.id DESC";
+        String sql = BASE_SELECT + "WHERE b.yolcu_id = ? AND b.bilet_durumu = 'ONAYLI' AND u.durum IN ('PLANLANDI', 'AKTIF') ORDER BY u.kalkis_zamani ASC, b.id DESC";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, yolcuId);
@@ -265,6 +271,9 @@ public class BiletDAO {
         b.setOdenenFiyat(rs.getBigDecimal("odenen_fiyat"));
         b.setIndirimAciklamasi(rs.getString("indirim_aciklamasi"));
         b.setUcusKodu(rs.getString("ucus_kodu"));
+        b.setKalkisZamani(rs.getTimestamp("kalkis_zamani"));
+        b.setVarisZamani(rs.getTimestamp("varis_zamani"));
+        b.setUcusDurumu(rs.getString("ucus_durumu"));
         b.setGuzergah(rs.getString("guzergah"));
         b.setYolcuAdSoyad(rs.getString("yolcu_ad_soyad"));
         b.setYolcuTc(rs.getString("yolcu_tc"));

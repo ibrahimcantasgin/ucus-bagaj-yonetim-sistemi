@@ -63,20 +63,13 @@ public class AdminDashboardFrame extends JFrame {
         // Sekmeler
         havalimaniPanel = new HavalimaniPanel();
         ucakPanel = new UcakPanel();
-        ucusPanel = new UcusPanel();
         yolcuPanel = new YolcuPanel();
         kullaniciPanel = new KullaniciPanel(kullanici.getId(), () -> yolcuPanel.verileriYukle());
         kapasiteKontrolPanel = new KapasiteKontrolPanel();
         raporPanel = new RaporPanel();
-        bagajPanel = new BagajPanel(() -> {
-            ucusPanel.verileriYukle();
-            kapasiteKontrolPanel.verileriYukle();
-        });
-        biletPanel = new BiletPanel(() -> {
-            ucusPanel.verileriYukle();
-            bagajPanel.verileriYukle();
-            kapasiteKontrolPanel.verileriYukle();
-        });
+        bagajPanel = new BagajPanel(this::bagajDegisti);
+        biletPanel = new BiletPanel(this::biletDegisti);
+        ucusPanel = new UcusPanel(this::ucusDegisti);
 
         JTabbedPane tabbedPane = new JTabbedPane();
         tabbedPane.addTab("Havalimanları", havalimaniPanel);
@@ -119,5 +112,23 @@ public class AdminDashboardFrame extends JFrame {
             new LoginFrame().setVisible(true);
             dispose();
         });
+    }
+
+    private void bagajDegisti() {
+        ucusPanel.verileriYukle();
+        kapasiteKontrolPanel.verileriYukle();
+    }
+
+    private void biletDegisti() {
+        ucusPanel.verileriYukle();
+        bagajPanel.verileriYukle();
+        kapasiteKontrolPanel.verileriYukle();
+    }
+
+    private void ucusDegisti() {
+        biletPanel.verileriYukle();
+        bagajPanel.verileriYukle();
+        kapasiteKontrolPanel.verileriYukle();
+        raporPanel.verileriYukle();
     }
 }

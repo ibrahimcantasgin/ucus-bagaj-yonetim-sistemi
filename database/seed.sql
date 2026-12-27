@@ -16,18 +16,20 @@ BEGIN
     END IF;
 END $$;
 
--- 1. KULLANICILAR (3NF: Yolcuların ad-soyad bilgisi yolcular tablosunda tutulur)
+-- 1. KULLANICILAR (3NF: Yolcuların ad-soyad bilgisi yolcular tablosunda tutulur; şifreler SHA-256 ile özetlenir)
 INSERT INTO kullanicilar (kullanici_adi, sifre, ad_soyad, rol) VALUES
-    ('admin',    '1234', 'Ahmet Yılmaz', 'KONTROL_GOREVLISI'),
-    ('gorevli2', '1234', 'Selin Arslan', 'KONTROL_GOREVLISI'),
-    ('yolcu1',   '1234', NULL,           'YOLCU'),
-    ('yolcu2',   '1234', NULL,           'YOLCU'),
-    ('yolcu3',   '1234', NULL,           'YOLCU'),
-    ('yolcu4',   '1234', NULL,           'YOLCU'),
-    ('yolcu5',   '1234', NULL,           'YOLCU'),
-    ('yolcu6',   '1234', NULL,           'YOLCU'),
-    ('yolcu7',   '1234', NULL,           'YOLCU'),
-    ('yolcu8',   '1234', NULL,           'YOLCU')
+    ('admin',    encode(sha256(convert_to('1234', 'UTF8')), 'hex'), 'Ahmet Yılmaz',   'KONTROL_GOREVLISI'),
+    ('gorevli2', encode(sha256(convert_to('1234', 'UTF8')), 'hex'), 'Selin Arslan',   'KONTROL_GOREVLISI'),
+    ('bagaj1',   encode(sha256(convert_to('1234', 'UTF8')), 'hex'), 'Murat Demirtaş', 'BAGAJ_PERSONELI'),
+    ('bagaj2',   encode(sha256(convert_to('1234', 'UTF8')), 'hex'), 'Zehra Kaya',     'BAGAJ_PERSONELI'),
+    ('yolcu1',   encode(sha256(convert_to('1234', 'UTF8')), 'hex'), NULL,             'YOLCU'),
+    ('yolcu2',   encode(sha256(convert_to('1234', 'UTF8')), 'hex'), NULL,             'YOLCU'),
+    ('yolcu3',   encode(sha256(convert_to('1234', 'UTF8')), 'hex'), NULL,             'YOLCU'),
+    ('yolcu4',   encode(sha256(convert_to('1234', 'UTF8')), 'hex'), NULL,             'YOLCU'),
+    ('yolcu5',   encode(sha256(convert_to('1234', 'UTF8')), 'hex'), NULL,             'YOLCU'),
+    ('yolcu6',   encode(sha256(convert_to('1234', 'UTF8')), 'hex'), NULL,             'YOLCU'),
+    ('yolcu7',   encode(sha256(convert_to('1234', 'UTF8')), 'hex'), NULL,             'YOLCU'),
+    ('yolcu8',   encode(sha256(convert_to('1234', 'UTF8')), 'hex'), NULL,             'YOLCU')
 ON CONFLICT (kullanici_adi) DO NOTHING;
 
 -- 2. HAVALİMANLARI (17 Türkiye + 17 Uluslararası = 34 Havalimanı)
@@ -85,39 +87,66 @@ INSERT INTO ucaklar (kuyruk_no, model, koltuk_kapasitesi, max_kargo_kapasitesi_k
     ('TC-JRL', 'Learjet 75 VIP',      6, 1200.00)
 ON CONFLICT (kuyruk_no) DO NOTHING;
 
--- 4. YURTDIŞI UÇUŞLAR (17 Uluslararası Sefer — TAMAMI >= 29 Aralık 2026 ve Ocak 2027)
--- Tüm 28 Aralık tarihli eski seferler otomatik 29 Aralık 2026'ya taşınır.
+-- 4. YURTDIŞI UÇUŞLAR (17 Uluslararası Sefer — 29 Aralık 2026 - 27 Ocak 2027)
+-- Her uçuş farklı güne yerleştirilmiş; hiçbir yolcunun ve hiçbir uçağın seferleri arasında
+-- aynı gün veya yakın çakışma kalmayacak şekilde en az ~4 gün aralık bırakılmıştır.
+-- Kalkış ve varış zamanları uçuş süreleri korunarak birlikte güncellenir.
 INSERT INTO ucuslar (ucus_kodu, ucak_id, kalkis_havalimani_id, varis_havalimani_id, kalkis_zamani, varis_zamani, bilet_fiyati, durum)
 VALUES
-    -- 29 Aralık 2026
+    -- 29 Aralık 2026 (Londra %30)
     ('TK1981', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRA'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='LHR'), TIMESTAMP '2026-12-29 09:30:00', TIMESTAMP '2026-12-29 13:35:00',  5000.00, 'AKTIF'),
-    ('TK1821', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRB'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='CDG'), TIMESTAMP '2026-12-29 13:15:00', TIMESTAMP '2026-12-29 16:50:00',  4000.00, 'AKTIF'),
-    ('TK1587', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRC'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='FRA'), TIMESTAMP '2026-12-29 16:40:00', TIMESTAMP '2026-12-29 19:55:00',  4000.00, 'AKTIF'),
-    -- 30 Aralık 2026
-    ('PC1143', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRH'), (SELECT id FROM havalimanlari WHERE iata_kodu='SAW'), (SELECT id FROM havalimanlari WHERE iata_kodu='AMS'), TIMESTAMP '2026-12-30 10:00:00', TIMESTAMP '2026-12-30 13:40:00',  3000.00, 'AKTIF'),
-    ('TK1865', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRI'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='FCO'), TIMESTAMP '2026-12-30 14:20:00', TIMESTAMP '2026-12-30 17:00:00',  3000.00, 'AKTIF'),
-    ('VF5020', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRC'), (SELECT id FROM havalimanlari WHERE iata_kodu='GZT'), (SELECT id FROM havalimanlari WHERE iata_kodu='MUC'), TIMESTAMP '2026-12-30 18:45:00', TIMESTAMP '2026-12-30 22:15:00',  4000.00, 'AKTIF'),
-    -- 31 Aralık 2026
-    ('PC1271', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRJ'), (SELECT id FROM havalimanlari WHERE iata_kodu='ESB'), (SELECT id FROM havalimanlari WHERE iata_kodu='VIE'), TIMESTAMP '2026-12-31 11:10:00', TIMESTAMP '2026-12-31 13:45:00',  3000.00, 'AKTIF'),
-    ('TK0760', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRD'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='DXB'), TIMESTAMP '2026-12-31 15:30:00', TIMESTAMP '2026-12-31 20:00:00',  6000.00, 'PLANLANDI'),
-    -- 01 Ocak 2027 (6/6 %100 YOLCU DOLU — Trigger koltuk engeli demosu!)
-    ('PC1990', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRK'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='MXP'), TIMESTAMP '2027-01-01 10:15:00', TIMESTAMP '2027-01-01 13:10:00',  3000.00, 'AKTIF'),
-    -- 02 Ocak 2027 (5/6 SON 1 KOLTUK + %20 Kargo indirimi! + Madrid %30)
-    ('PC1510', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRL'), (SELECT id FROM havalimanlari WHERE iata_kodu='AYT'), (SELECT id FROM havalimanlari WHERE iata_kodu='PRG'), TIMESTAMP '2027-01-02 09:40:00', TIMESTAMP '2027-01-02 12:55:00',  3000.00, 'AKTIF'),
-    ('TK1857', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRE'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='MAD'), TIMESTAMP '2027-01-02 14:00:00', TIMESTAMP '2027-01-02 18:25:00',  5000.00, 'PLANLANDI'),
-    -- 03 Ocak 2027 (Atina 2/6 CANLI %30 -> %20 GEÇİŞ DEMOSU! + New York %30)
-    ('PC1620', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRH'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='ATH'), TIMESTAMP '2027-01-03 11:00:00', TIMESTAMP '2027-01-03 12:30:00',  2000.00, 'AKTIF'),
-    ('TK0001', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRD'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='JFK'), TIMESTAMP '2027-01-03 15:40:00', TIMESTAMP '2027-01-03 23:55:00', 10000.00, 'AKTIF'),
-    -- 04 Ocak 2027 (Barselona: Kargo %72 >=%50, Yolcu %5.7 <%50 -> %20 YOLCU İNDİRİMİ + 140 kg kargo boş!)
-    ('TK1661', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRC'), (SELECT id FROM havalimanlari WHERE iata_kodu='ADB'), (SELECT id FROM havalimanlari WHERE iata_kodu='BCN'), TIMESTAMP '2027-01-04 12:20:00', TIMESTAMP '2027-01-04 16:05:00',  5000.00, 'AKTIF'),
-    -- 05, 07, 10 Ocak 2027 (Zürih, Doha, Berlin — %30 İndirimli Ocak 2027 seferleri)
-    ('TK1907', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRG'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='ZRH'), TIMESTAMP '2027-01-05 10:30:00', TIMESTAMP '2027-01-05 13:35:00',  4000.00, 'PLANLANDI'),
-    ('TK0780', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRE'), (SELECT id FROM havalimanlari WHERE iata_kodu='SAW'), (SELECT id FROM havalimanlari WHERE iata_kodu='DOH'), TIMESTAMP '2027-01-07 16:15:00', TIMESTAMP '2027-01-07 20:30:00',  6000.00, 'PLANLANDI'),
-    ('TK1721', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRA'), (SELECT id FROM havalimanlari WHERE iata_kodu='ESB'), (SELECT id FROM havalimanlari WHERE iata_kodu='BER'), TIMESTAMP '2027-01-10 09:00:00', TIMESTAMP '2027-01-10 12:20:00',  4000.00, 'PLANLANDI')
+    -- 30 Aralık 2026 (Viyana: Yolcu 4/6 %66.7, Kargo 320/500 kg %64 -> %0 İndirimsiz)
+    ('PC1271', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRJ'), (SELECT id FROM havalimanlari WHERE iata_kodu='ESB'), (SELECT id FROM havalimanlari WHERE iata_kodu='VIE'), TIMESTAMP '2026-12-30 11:10:00', TIMESTAMP '2026-12-30 13:45:00',  3000.00, 'AKTIF'),
+    -- 31 Aralık 2026 (Atina 2/6 CANLI %30 -> %20 GEÇİŞ DEMOSU!)
+    ('PC1620', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRH'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='ATH'), TIMESTAMP '2026-12-31 11:00:00', TIMESTAMP '2026-12-31 12:30:00',  2000.00, 'AKTIF'),
+    -- 02 Ocak 2027 (Paris %30)
+    ('TK1821', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRB'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='CDG'), TIMESTAMP '2027-01-02 13:15:00', TIMESTAMP '2027-01-02 16:50:00',  4000.00, 'AKTIF'),
+    -- 03 Ocak 2027 (Frankfurt: 490/500 kg %98 -> %20 + 10 kg kalan!)
+    ('TK1587', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRC'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='FRA'), TIMESTAMP '2027-01-03 16:40:00', TIMESTAMP '2027-01-03 19:55:00',  4000.00, 'AKTIF'),
+    -- 07 Ocak 2027 (Amsterdam: Yolcu 4/6 %66.7, Kargo 110/1200 kg -> %20)
+    ('PC1143', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRH'), (SELECT id FROM havalimanlari WHERE iata_kodu='SAW'), (SELECT id FROM havalimanlari WHERE iata_kodu='AMS'), TIMESTAMP '2027-01-07 10:00:00', TIMESTAMP '2027-01-07 13:40:00',  3000.00, 'AKTIF'),
+    -- 11 Ocak 2027 (Roma: 5/6 yolcu, 450/450 kg %100 TAM DOLU -> %0 + 0 kg kalan!)
+    ('TK1865', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRI'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='FCO'), TIMESTAMP '2027-01-11 14:20:00', TIMESTAMP '2027-01-11 17:00:00',  3000.00, 'AKTIF'),
+    -- 12 Ocak 2027 (Milano: 6/6 %100 YOLCU DOLU — Trigger koltuk engeli demosu!)
+    ('PC1990', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRK'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='MXP'), TIMESTAMP '2027-01-12 10:15:00', TIMESTAMP '2027-01-12 13:10:00',  3000.00, 'AKTIF'),
+    -- 16 Ocak 2027 (Prag: 5/6 SON 1 KOLTUK + %20 Kargo indirimi!)
+    ('PC1510', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRL'), (SELECT id FROM havalimanlari WHERE iata_kodu='AYT'), (SELECT id FROM havalimanlari WHERE iata_kodu='PRG'), TIMESTAMP '2027-01-16 09:40:00', TIMESTAMP '2027-01-16 12:55:00',  3000.00, 'AKTIF'),
+    -- 17 Ocak 2027 (Münih: 480/500 kg %96 -> %20 + 20 kg kalan!)
+    ('VF5020', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRC'), (SELECT id FROM havalimanlari WHERE iata_kodu='GZT'), (SELECT id FROM havalimanlari WHERE iata_kodu='MUC'), TIMESTAMP '2027-01-17 18:45:00', TIMESTAMP '2027-01-17 22:15:00',  4000.00, 'AKTIF'),
+    -- 20 Ocak 2027 (New York %30)
+    ('TK0001', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRD'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='JFK'), TIMESTAMP '2027-01-20 15:40:00', TIMESTAMP '2027-01-20 23:55:00', 10000.00, 'AKTIF'),
+    -- 21 Ocak 2027 (Barselona: Kargo %72 >=%50, Yolcu %5.7 <%50 -> %20 YOLCU İNDİRİMİ + 140 kg kargo boş!)
+    ('TK1661', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRC'), (SELECT id FROM havalimanlari WHERE iata_kodu='ADB'), (SELECT id FROM havalimanlari WHERE iata_kodu='BCN'), TIMESTAMP '2027-01-21 12:20:00', TIMESTAMP '2027-01-21 16:05:00',  5000.00, 'AKTIF'),
+    -- 22, 24, 25, 26, 27 Ocak 2027 (Planlı seferler — Madrid, Dubai, Zürih, Doha, Berlin)
+    ('TK1857', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRE'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='MAD'), TIMESTAMP '2027-01-22 14:00:00', TIMESTAMP '2027-01-22 18:25:00',  5000.00, 'PLANLANDI'),
+    ('TK0760', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRD'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='DXB'), TIMESTAMP '2027-01-24 15:30:00', TIMESTAMP '2027-01-24 20:00:00',  6000.00, 'PLANLANDI'),
+    ('TK1907', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRG'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='ZRH'), TIMESTAMP '2027-01-25 10:30:00', TIMESTAMP '2027-01-25 13:35:00',  4000.00, 'PLANLANDI'),
+    ('TK0780', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRE'), (SELECT id FROM havalimanlari WHERE iata_kodu='SAW'), (SELECT id FROM havalimanlari WHERE iata_kodu='DOH'), TIMESTAMP '2027-01-26 16:15:00', TIMESTAMP '2027-01-26 20:30:00',  6000.00, 'PLANLANDI'),
+    ('TK1721', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRA'), (SELECT id FROM havalimanlari WHERE iata_kodu='ESB'), (SELECT id FROM havalimanlari WHERE iata_kodu='BER'), TIMESTAMP '2027-01-27 09:00:00', TIMESTAMP '2027-01-27 12:20:00',  4000.00, 'PLANLANDI')
 ON CONFLICT (ucus_kodu) DO UPDATE
 SET kalkis_zamani = EXCLUDED.kalkis_zamani,
     varis_zamani  = EXCLUDED.varis_zamani
-WHERE ucuslar.kalkis_zamani < TIMESTAMP '2026-12-29 00:00:00';
+WHERE (ucuslar.kalkis_zamani < TIMESTAMP '2026-12-29 00:00:00'
+   OR (ucuslar.ucus_kodu, ucuslar.kalkis_zamani) IN (
+        ('TK1821', TIMESTAMP '2026-12-29 13:15:00'),
+        ('TK1587', TIMESTAMP '2026-12-29 16:40:00'),
+        ('PC1143', TIMESTAMP '2026-12-30 10:00:00'),
+        ('TK1865', TIMESTAMP '2026-12-30 14:20:00'),
+        ('VF5020', TIMESTAMP '2026-12-30 18:45:00'),
+        ('PC1271', TIMESTAMP '2026-12-31 11:10:00'),
+        ('TK0760', TIMESTAMP '2026-12-31 15:30:00'),
+        ('PC1990', TIMESTAMP '2027-01-01 10:15:00'),
+        ('PC1510', TIMESTAMP '2027-01-02 09:40:00'),
+        ('TK1857', TIMESTAMP '2027-01-02 14:00:00'),
+        ('PC1620', TIMESTAMP '2027-01-03 11:00:00'),
+        ('TK0001', TIMESTAMP '2027-01-03 15:40:00'),
+        ('TK1661', TIMESTAMP '2027-01-04 12:20:00'),
+        ('TK1907', TIMESTAMP '2027-01-05 10:30:00'),
+        ('TK0780', TIMESTAMP '2027-01-07 16:15:00'),
+        ('TK1721', TIMESTAMP '2027-01-10 09:00:00')
+   ))
+  AND (ucuslar.kalkis_zamani IS DISTINCT FROM EXCLUDED.kalkis_zamani
+       OR ucuslar.varis_zamani IS DISTINCT FROM EXCLUDED.varis_zamani);
 
 -- 5. YOLCULAR (12 Yolcu: 8 kullanıcı hesabına bağlı + 4 gişe/hesapsız yolcu)
 INSERT INTO yolcular (kullanici_id, tc_kimlik_no, ad, soyad, telefon, email)
@@ -140,67 +169,67 @@ ON CONFLICT (tc_kimlik_no) DO NOTHING;
 INSERT INTO biletler (pnr_kodu, ucus_id, yolcu_id, koltuk_no, bilet_durumu, beyan_bagaj_kg)
 SELECT v.pnr, u.id, y.id, v.koltuk, 'ONAYLI', v.beyan
 FROM (VALUES
-    -- TK1981 (29.12 IST->LHR, 5000 TL -> %30 = 3500 TL)
+    -- TK1981 (29.12.2026 IST->LHR, 5000 TL -> %30 = 3500 TL)
     ('PNR2001', 'TK1981', '12345678901', '12A',  40.00::NUMERIC),
     ('PNR2002', 'TK1981', '23456789012', '12B',  55.00::NUMERIC),
-    -- TK1821 (29.12 IST->CDG, 4000 TL -> %30 = 2800 TL)
+    -- TK1821 (02.01.2027 IST->CDG, 4000 TL -> %30 = 2800 TL)
     ('PNR2003', 'TK1821', '12345678901', '8C',   40.00::NUMERIC),
-    -- TK1587 (29.12 IST->FRA, 4000 TL, 5/70 yolcu <%50, 490/500 kg %98 -> %20 = 3200 TL + 10 kg kalan!)
+    -- TK1587 (03.01.2027 IST->FRA, 4000 TL, 5/70 yolcu <%50, 490/500 kg %98 -> %20 = 3200 TL + 10 kg kalan!)
     ('PNR2004', 'TK1587', '23456789012', '4A',  100.00::NUMERIC),
     ('PNR2005', 'TK1587', '45678901234', '5B',  100.00::NUMERIC),
     ('PNR2006', 'TK1587', '56789012345', '6C',  100.00::NUMERIC),
     ('PNR2024', 'TK1587', '67890123456', '7A',  100.00::NUMERIC),
     ('PNR2025', 'TK1587', '78901234567', '7B',   90.00::NUMERIC),
-    -- PC1143 (30.12 SAW->AMS, 3000 TL, 4/6 yolcu %66.7, 110/1200 kg -> %20 = 2400 TL!)
+    -- PC1143 (07.01.2027 SAW->AMS, 3000 TL, 4/6 yolcu %66.7, 110/1200 kg -> %20 = 2400 TL!)
     ('PNR2007', 'PC1143', '12345678901', '1A',   30.00::NUMERIC),
     ('PNR2008', 'PC1143', '34567890123', '1B',   30.00::NUMERIC),
     ('PNR2009', 'PC1143', '67890123456', '2A',   25.00::NUMERIC),
     ('PNR2010', 'PC1143', '78901234567', '2B',   30.00::NUMERIC),
-    -- TK1865 (30.12 IST->FCO, 3000 TL, 5/6 yolcu %83.3, 450/450 kg %100 TAM DOLU -> %0 + 0 kg kalan!)
+    -- TK1865 (11.01.2027 IST->FCO, 3000 TL, 5/6 yolcu %83.3, 450/450 kg %100 TAM DOLU -> %0 + 0 kg kalan!)
     ('PNR2011', 'TK1865', '67890123456', '1A',   95.00::NUMERIC),
     ('PNR2012', 'TK1865', '78901234567', '1B',   95.00::NUMERIC),
     ('PNR2013', 'TK1865', '89012345678', '2A',   90.00::NUMERIC),
     ('PNR2014', 'TK1865', '90123456789', '2B',   85.00::NUMERIC),
     ('PNR2026', 'TK1865', '34567890123', '3A',   85.00::NUMERIC),
-    -- VF5020 (30.12 GZT->MUC, 4000 TL, 5/70 yolcu <%50, 480/500 kg %96 -> %20 = 3200 TL + 20 kg kalan!)
+    -- VF5020 (17.01.2027 GZT->MUC, 4000 TL, 5/70 yolcu <%50, 480/500 kg %96 -> %20 = 3200 TL + 20 kg kalan!)
     ('PNR2019', 'VF5020', '45678901234', '2A',  100.00::NUMERIC),
     ('PNR2020', 'VF5020', '56789012345', '2B',  100.00::NUMERIC),
     ('PNR2027', 'VF5020', '12345678901', '3A',  100.00::NUMERIC),
     ('PNR2028', 'VF5020', '23456789012', '3B',   90.00::NUMERIC),
     ('PNR2029', 'VF5020', '89012345678', '4A',   90.00::NUMERIC),
-    -- PC1271 (31.12 ESB->VIE, 3000 TL, 4/6 yolcu %66.7, 320/500 kg %64 -> %0 İNDİRİMSİZ = 3000 TL!)
+    -- PC1271 (30.12.2026 ESB->VIE, 3000 TL, 4/6 yolcu %66.7, 320/500 kg %64 -> %0 İNDİRİMSİZ = 3000 TL!)
     ('PNR2015', 'PC1271', '34567890123', '1A',   80.00::NUMERIC),
     ('PNR2016', 'PC1271', '45678901234', '1B',   80.00::NUMERIC),
     ('PNR2017', 'PC1271', '89012345678', '2A',   80.00::NUMERIC),
     ('PNR2018', 'PC1271', '90123456789', '2B',   80.00::NUMERIC),
-    -- TK0760 (31.12 IST->DXB, 6000 TL -> %30 = 4200 TL + 75 kg = +4000 TL)
+    -- TK0760 (24.01.2027 IST->DXB, 6000 TL -> %30 = 4200 TL + 75 kg = +4000 TL)
     ('PNR2021', 'TK0760', '56789012345', '11A',  75.00::NUMERIC),
-    -- PC1990 (01.01.2027 IST->MXP, 6/6 %100 YOLCU KAPASİTESİ TAM DOLU — Trigger koltuk engeli demosu!)
+    -- PC1990 (12.01.2027 IST->MXP, 6/6 %100 YOLCU KAPASİTESİ TAM DOLU — Trigger koltuk engeli demosu!)
     ('PNR2030', 'PC1990', '12345678901', '1A',   30.00::NUMERIC),
     ('PNR2031', 'PC1990', '23456789012', '1B',   30.00::NUMERIC),
     ('PNR2032', 'PC1990', '45678901234', '2A',   30.00::NUMERIC),
     ('PNR2033', 'PC1990', '56789012345', '2B',   30.00::NUMERIC),
     ('PNR2034', 'PC1990', '11223344556', '3A',   30.00::NUMERIC),
     ('PNR2035', 'PC1990', '22334455667', '3B',   30.00::NUMERIC),
-    -- PC1510 (02.01.2027 AYT->PRG, 5/6 SON 1 KOLTUK + Kargo <%50 -> %20 = 2400 TL; 1 bilet sonra 6/6 dolar!)
+    -- PC1510 (16.01.2027 AYT->PRG, 5/6 SON 1 KOLTUK + Kargo <%50 -> %20 = 2400 TL; 1 bilet sonra 6/6 dolar!)
     ('PNR2036', 'PC1510', '34567890123', '1A',   30.00::NUMERIC),
     ('PNR2037', 'PC1510', '67890123456', '1B',   30.00::NUMERIC),
     ('PNR2038', 'PC1510', '78901234567', '2A',   25.00::NUMERIC),
     ('PNR2039', 'PC1510', '11223344556', '2B',   30.00::NUMERIC),
     ('PNR2040', 'PC1510', '33445566778', '3A',   25.00::NUMERIC),
-    -- TK1857 (02.01.2027 IST->MAD, 5000 TL -> %30 = 3500 TL)
+    -- TK1857 (22.01.2027 IST->MAD, 5000 TL -> %30 = 3500 TL)
     ('PNR2022', 'TK1857', '67890123456', '9D',   25.00::NUMERIC),
-    -- PC1620 (03.01.2027 IST->ATH, 2/6 %33.3 -> İLK BİLET %30 (1400 TL), 3/6 OLUNCA SONRAKİ %20 (1600 TL)!)
+    -- PC1620 (31.12.2026 IST->ATH, 2/6 %33.3 -> İLK BİLET %30 (1400 TL), 3/6 OLUNCA SONRAKİ %20 (1600 TL)!)
     ('PNR2041', 'PC1620', '11223344556', '1A',   30.00::NUMERIC),
     ('PNR2042', 'PC1620', '22334455667', '1B',   30.00::NUMERIC),
-    -- TK0001 (03.01.2027 IST->JFK, 10000 TL -> %30 = 7000 TL + 95 kg = +6000 TL)
+    -- TK0001 (20.01.2027 IST->JFK, 10000 TL -> %30 = 7000 TL + 95 kg = +6000 TL)
     ('PNR2023', 'TK0001', '78901234567', '10F',  95.00::NUMERIC),
-    -- TK1661 (04.01.2027 ADB->BCN, 5000 TL, 4/70 yolcu <%50, 360/500 kg %72 -> %20 = 4000 TL + 140 kg kargo boş!)
+    -- TK1661 (21.01.2027 ADB->BCN, 5000 TL, 4/70 yolcu <%50, 360/500 kg %72 -> %20 = 4000 TL + 140 kg kargo boş!)
     ('PNR2043', 'TK1661', '12345678901', '4A',   90.00::NUMERIC),
     ('PNR2044', 'TK1661', '45678901234', '4B',   90.00::NUMERIC),
     ('PNR2045', 'TK1661', '11223344556', '5A',   90.00::NUMERIC),
     ('PNR2046', 'TK1661', '22334455667', '5B',   90.00::NUMERIC),
-    -- TK1907 (05.01 ZRH), TK0780 (07.01 DOH), TK1721 (10.01 BER) -> %30 İndirimli Ocak 2027 seferleri
+    -- TK1907 (25.01 ZRH), TK0780 (26.01 DOH), TK1721 (27.01 BER) -> %30 İndirimli Ocak 2027 seferleri
     ('PNR2047', 'TK1907', '22334455667', '7C',   35.00::NUMERIC),
     ('PNR2048', 'TK0780', '33445566778', '14A',  50.00::NUMERIC),
     ('PNR2049', 'TK1721', '11223344556', '6F',   40.00::NUMERIC)
@@ -255,28 +284,28 @@ FROM (VALUES
     ('PNR2022', 'BGJ-2026-1024',  25.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2023', 'BGJ-2026-1025',  10.00::NUMERIC, 'KABIN',      'TESLIM_ALINDI'),
     ('PNR2023', 'BGJ-2026-1026',  82.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
-    -- PC1990 (01.01 Milano, 6/6 %100 YOLCU DOLU, 180/1200 kg)
+    -- PC1990 (12.01 Milano, 6/6 %100 YOLCU DOLU, 180/1200 kg)
     ('PNR2030', 'BGJ-2027-2001',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2031', 'BGJ-2027-2002',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2032', 'BGJ-2027-2003',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2033', 'BGJ-2027-2004',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2034', 'BGJ-2027-2005',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2035', 'BGJ-2027-2006',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
-    -- PC1510 (02.01 Prag, 5/6 SON 1 KOLTUK, 140/1200 kg -> %20 Kargo İndirimi)
+    -- PC1510 (16.01 Prag, 5/6 SON 1 KOLTUK, 140/1200 kg -> %20 Kargo İndirimi)
     ('PNR2036', 'BGJ-2027-2007',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2037', 'BGJ-2027-2008',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2038', 'BGJ-2027-2009',  25.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2039', 'BGJ-2027-2010',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2040', 'BGJ-2027-2011',  25.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
-    -- PC1620 (03.01 Atina, 2/6 %33.3 -> CANLI %30 -> %20 GEÇİŞ!)
+    -- PC1620 (31.12 Atina, 2/6 %33.3 -> CANLI %30 -> %20 GEÇİŞ!)
     ('PNR2041', 'BGJ-2027-2012',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
     ('PNR2042', 'BGJ-2027-2013',  30.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
-    -- TK1661 (04.01 Barselona, 4/70 yolcu, 360/500 kg %72 -> %20 Yolcu İndirimi + 140 kg kargo boş!)
+    -- TK1661 (21.01 Barselona, 4/70 yolcu, 360/500 kg %72 -> %20 Yolcu İndirimi + 140 kg kargo boş!)
     ('PNR2043', 'BGJ-2027-2014',  90.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
     ('PNR2044', 'BGJ-2027-2015',  90.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
     ('PNR2045', 'BGJ-2027-2016',  90.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
     ('PNR2046', 'BGJ-2027-2017',  90.00::NUMERIC, 'OZEL_KARGO', 'YUKLENDI'),
-    -- TK1907 (05.01 Zürih), TK0780 (07.01 Doha), TK1721 (10.01 Berlin)
+    -- TK1907 (25.01 Zürih), TK0780 (26.01 Doha), TK1721 (27.01 Berlin)
     ('PNR2047', 'BGJ-2027-2018',  33.00::NUMERIC, 'KABIN_DISI', 'TESLIM_ALINDI'),
     ('PNR2048', 'BGJ-2027-2019',  48.00::NUMERIC, 'KABIN_DISI', 'TESLIM_ALINDI'),
     ('PNR2049', 'BGJ-2027-2020',  38.00::NUMERIC, 'KABIN_DISI', 'TESLIM_ALINDI')

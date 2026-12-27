@@ -12,11 +12,14 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.sql.SQLException;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
 public class BiletPanel extends JPanel {
+
+    private static final DateTimeFormatter ZAMAN_FORMATI = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final BiletDAO biletDAO = new BiletDAO();
     private final UcusDAO ucusDAO = new UcusDAO();
@@ -128,8 +131,8 @@ public class BiletPanel extends JPanel {
 
         // Tablo
         tableModel = new DefaultTableModel(
-                new String[]{"ID", "PNR", "Uçuş", "Güzergah", "Yolcu", "Koltuk",
-                        "Beyan Aralığı (kg)", "Bagaj Toplam", "Baz Fiyat", "İndirim", "Ek Bagaj", "Ödenen", "Açıklama", "Durum"}, 0) {
+                new String[]{"ID", "PNR", "Uçuş", "Güzergah", "Kalkış Zamanı", "Varış Zamanı", "Uçuş Durumu", "Yolcu", "Koltuk",
+                        "Beyan Aralığı (kg)", "Bagaj Toplam", "Baz Fiyat", "İndirim", "Ek Bagaj", "Ödenen", "Açıklama", "Bilet Durumu"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -138,6 +141,11 @@ public class BiletPanel extends JPanel {
         table = new JTable(tableModel);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setRowHeight(26);
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        int[] genislikler = {42, 85, 72, 92, 122, 122, 95, 130, 58, 118, 92, 85, 60, 85, 90, 290, 92};
+        for (int i = 0; i < genislikler.length; i++) {
+            table.getColumnModel().getColumn(i).setPreferredWidth(genislikler[i]);
+        }
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 seciliSatiriFormaDoldur();
@@ -178,8 +186,13 @@ public class BiletPanel extends JPanel {
             biletListesi = biletDAO.ara(txtArama.getText());
             tableModel.setRowCount(0);
             for (Bilet b : biletListesi) {
+                String kalkisStr = (b.getKalkisZamani() != null)
+                        ? b.getKalkisZamani().toLocalDateTime().format(ZAMAN_FORMATI) : "-";
+                String varisStr = (b.getVarisZamani() != null)
+                        ? b.getVarisZamani().toLocalDateTime().format(ZAMAN_FORMATI) : "-";
                 tableModel.addRow(new Object[]{
                         b.getId(), b.getPnrKodu(), b.getUcusKodu(), b.getGuzergah(),
+                        kalkisStr, varisStr, b.getUcusDurumu(),
                         b.getYolcuAdSoyad(), b.getKoltukNo(),
                         b.getBagajAraligiMetni(),
                         b.getMevcutBagajToplamKg() + " kg",

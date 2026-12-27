@@ -1,6 +1,7 @@
 package com.ucusyonetim.model;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 
 public class Bilet {
     private int id;
@@ -18,6 +19,9 @@ public class Bilet {
 
     // JOIN / alt sorgu ile gelen görüntüleme alanları
     private String ucusKodu;
+    private Timestamp kalkisZamani;
+    private Timestamp varisZamani;
+    private String ucusDurumu;
     private String guzergah;
     private String yolcuAdSoyad;
     private String yolcuTc;
@@ -143,6 +147,30 @@ public class Bilet {
 
     public void setUcusKodu(String ucusKodu) {
         this.ucusKodu = ucusKodu;
+    }
+
+    public Timestamp getKalkisZamani() {
+        return kalkisZamani;
+    }
+
+    public void setKalkisZamani(Timestamp kalkisZamani) {
+        this.kalkisZamani = kalkisZamani;
+    }
+
+    public Timestamp getVarisZamani() {
+        return varisZamani;
+    }
+
+    public void setVarisZamani(Timestamp varisZamani) {
+        this.varisZamani = varisZamani;
+    }
+
+    public String getUcusDurumu() {
+        return ucusDurumu;
+    }
+
+    public void setUcusDurumu(String ucusDurumu) {
+        this.ucusDurumu = ucusDurumu;
     }
 
     public String getGuzergah() {

@@ -9,8 +9,8 @@
     <version>1.0.0</version>
     <packaging>jar</packaging>
 
-    <name>İç Hatlar Uçuş Operasyon ve Bagaj Yönetim Sistemi</name>
-    <description>PostgreSQL (JDBC), Java Swing ve FlatLaf ile geliştirilmiş İç Hatlar Uçuş Operasyon ve Bagaj Yönetim Sistemi</description>
+    <name>Uluslararası Uçuş Operasyon ve Bagaj Yönetim Sistemi</name>
+    <description>PostgreSQL (saf JDBC), Java Swing ve FlatLaf ile geliştirilmiş Uluslararası Uçuş Operasyon ve Bagaj Yönetim Sistemi</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

@@ -2,6 +2,7 @@ package com.ucusyonetim.dao;
 
 import com.ucusyonetim.config.DatabaseConnection;
 import com.ucusyonetim.model.Kullanici;
+import com.ucusyonetim.util.PasswordUtil;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -25,11 +26,12 @@ public class KullaniciDAO {
             "LEFT JOIN yolcular y ON y.kullanici_id = k.id ";
 
     public Kullanici girisYap(String kullaniciAdi, String sifre) throws SQLException {
+        String sifreHash = PasswordUtil.hashIfNeeded(sifre);
         String sql = BASE_SELECT + "WHERE k.kullanici_adi = ? AND k.sifre = ?";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, kullaniciAdi);
-            ps.setString(2, sifre);
+            ps.setString(2, sifreHash);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     return mapRow(rs);
@@ -93,7 +95,7 @@ public class KullaniciDAO {
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, kullanici.getKullaniciAdi().trim());
-            ps.setString(2, kullanici.getSifre());
+            ps.setString(2, PasswordUtil.hashIfNeeded(kullanici.getSifre()));
             String adSoyad = boslukVeyaNull(kullanici.getAdSoyad());
             if (adSoyad != null) {
                 ps.setString(3, adSoyad);
@@ -116,23 +118,30 @@ public class KullaniciDAO {
                     throw new SQLException("Sistemde en az bir Kontrol Görevlisi (Admin) bulunmalıdır!");
                 }
 
-                String sql = "UPDATE kullanicilar SET kullanici_adi = ?, sifre = ?, ad_soyad = ?, rol = ? WHERE id = ?";
+                // Şifre boş gönderildiyse mevcut SHA-256 şifreyi koru; doluysa SHA-256 ile özetle
+                boolean sifreDegisti = kullanici.getSifre() != null && !kullanici.getSifre().isEmpty();
+                String sql = sifreDegisti
+                        ? "UPDATE kullanicilar SET kullanici_adi = ?, sifre = ?, ad_soyad = ?, rol = ? WHERE id = ?"
+                        : "UPDATE kullanicilar SET kullanici_adi = ?, ad_soyad = ?, rol = ? WHERE id = ?";
                 try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                    ps.setString(1, kullanici.getKullaniciAdi().trim());
-                    ps.setString(2, kullanici.getSifre());
+                    int idx = 1;
+                    ps.setString(idx++, kullanici.getKullaniciAdi().trim());
+                    if (sifreDegisti) {
+                        ps.setString(idx++, PasswordUtil.hashIfNeeded(kullanici.getSifre()));
+                    }
                     // 3NF: Yolcu profiline bağlı YOLCU hesabında ad_soyad tekrar saklanmaz
                     if (yolcuBagli && "YOLCU".equals(kullanici.getRol())) {
-                        ps.setNull(3, Types.VARCHAR);
+                        ps.setNull(idx++, Types.VARCHAR);
                     } else {
                         String adSoyad = boslukVeyaNull(kullanici.getAdSoyad());
                         if (adSoyad != null) {
-                            ps.setString(3, adSoyad);
+                            ps.setString(idx++, adSoyad);
                         } else {
-                            ps.setNull(3, Types.VARCHAR);
+                            ps.setNull(idx++, Types.VARCHAR);
                         }
                     }
-                    ps.setString(4, kullanici.getRol());
-                    ps.setInt(5, kullanici.getId());
+                    ps.setString(idx++, kullanici.getRol());
+                    ps.setInt(idx, kullanici.getId());
                     ps.executeUpdate();
                 }
 
@@ -174,7 +183,7 @@ public class KullaniciDAO {
                         "VALUES (?, ?, NULL, 'YOLCU') RETURNING id";
                 try (PreparedStatement ps = conn.prepareStatement(userSql)) {
                     ps.setString(1, kullaniciAdi.trim());
-                    ps.setString(2, sifre);
+                    ps.setString(2, PasswordUtil.hashIfNeeded(sifre));
                     try (ResultSet rs = ps.executeQuery()) {
                         if (!rs.next()) {
                             throw new SQLException("Kullanıcı oluşturulamadı.");

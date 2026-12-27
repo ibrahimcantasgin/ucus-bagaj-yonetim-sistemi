@@ -341,6 +341,21 @@ public class BagajDAO {
         }
     }
 
+    /**
+     * Yer hizmetleri / bagaj personeli için tek adımda durum güncelleme
+     * (TESLIM_ALINDI -> YUKLENDI -> TESLIM_EDILDI veya IPTAL).
+     * Veritabanı trigger'ları beyan aralığını ve kargo yükünü otomatik doğrular.
+     */
+    public void durumGuncelle(int bagajId, String yeniDurum) throws SQLException {
+        String sql = "UPDATE bagajlar SET durum = ? WHERE id = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, yeniDurum);
+            ps.setInt(2, bagajId);
+            ps.executeUpdate();
+        }
+    }
+
     private BiletUcusBilgisi biletUcusBilgisiKilitleVeGetir(Connection conn, int biletId) throws SQLException {
         String sql = "SELECT b.ucus_id, b.bilet_durumu, u.durum AS ucus_durumu, " +
                 "       u.mevcut_kargo_yuku_kg, a.max_kargo_kapasitesi_kg " +

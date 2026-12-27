@@ -11,17 +11,21 @@ CREATE TABLE IF NOT EXISTS kullanicilar (
     kullanici_adi VARCHAR(50) UNIQUE NOT NULL,
     sifre VARCHAR(100) NOT NULL,
     ad_soyad VARCHAR(100),
-    rol VARCHAR(30) NOT NULL CHECK (rol IN ('KONTROL_GOREVLISI', 'YOLCU')),
+    rol VARCHAR(30) NOT NULL CHECK (rol IN ('KONTROL_GOREVLISI', 'BAGAJ_PERSONELI', 'YOLCU')),
     olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_gorevli_ad_soyad CHECK (
-        rol <> 'KONTROL_GOREVLISI' OR (ad_soyad IS NOT NULL AND LENGTH(TRIM(ad_soyad)) > 0)
+        rol = 'YOLCU' OR (ad_soyad IS NOT NULL AND LENGTH(TRIM(ad_soyad)) > 0)
     )
 );
 
 ALTER TABLE kullanicilar ALTER COLUMN ad_soyad DROP NOT NULL;
+ALTER TABLE kullanicilar DROP CONSTRAINT IF EXISTS kullanicilar_rol_check;
+ALTER TABLE kullanicilar ADD CONSTRAINT kullanicilar_rol_check CHECK (
+    rol IN ('KONTROL_GOREVLISI', 'BAGAJ_PERSONELI', 'YOLCU')
+);
 ALTER TABLE kullanicilar DROP CONSTRAINT IF EXISTS chk_gorevli_ad_soyad;
 ALTER TABLE kullanicilar ADD CONSTRAINT chk_gorevli_ad_soyad CHECK (
-    rol <> 'KONTROL_GOREVLISI' OR (ad_soyad IS NOT NULL AND LENGTH(TRIM(ad_soyad)) > 0)
+    rol = 'YOLCU' OR (ad_soyad IS NOT NULL AND LENGTH(TRIM(ad_soyad)) > 0)
 );
 
 -- 2. HAVALİMANLARI TABLOSU (3NF: Şehir bilgisi uçuş tablosundan ayrılmıştır)
@@ -143,6 +147,11 @@ SET ad_soyad = NULL
 WHERE k.rol = 'YOLCU'
   AND k.ad_soyad IS NOT NULL
   AND EXISTS (SELECT 1 FROM yolcular y WHERE y.kullanici_id = k.id);
+
+-- Şifre Güvenliği: Mevcut düz metin şifreleri tek seferlik SHA-256 (64 hane hex) özetine dönüştür
+UPDATE kullanicilar
+SET sifre = encode(sha256(convert_to(sifre, 'UTF8')), 'hex')
+WHERE sifre !~ '^[0-9a-f]{64}$';
 
 -- Mevcut veritabanında mevcut_yolcu_sayisi ve mevcut_kargo_yuku_kg alanlarını senkronize et
 UPDATE ucuslar u
@@ -653,6 +662,68 @@ AFTER INSERT OR UPDATE OR DELETE ON biletler
 FOR EACH ROW EXECUTE FUNCTION fn_bilet_yolcu_sayisi_guncelle();
 
 -- =============================================================================
+-- TRIGGER 3C: Yolcu Bilet Zaman Çakışması Koruması (BEFORE INSERT/UPDATE ON biletler)
+-- Aynı yolcunun aynı uçuşa veya zaman aralığı çakışan (2 saat aktarma tamponlu)
+-- başka bir aktif/planlı uçuşa ikinci onaylı bilet almasını engeller.
+-- =============================================================================
+CREATE OR REPLACE FUNCTION fn_bilet_zaman_cakisma_kontrol()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_yeni_kalkis TIMESTAMP;
+    v_yeni_varis TIMESTAMP;
+    v_cakisan RECORD;
+BEGIN
+    IF NEW.bilet_durumu = 'ONAYLI' AND (
+        TG_OP = 'INSERT'
+        OR OLD.bilet_durumu <> 'ONAYLI'
+        OR OLD.ucus_id <> NEW.ucus_id
+        OR OLD.yolcu_id <> NEW.yolcu_id
+    ) THEN
+        SELECT kalkis_zamani, varis_zamani
+        INTO v_yeni_kalkis, v_yeni_varis
+        FROM ucuslar
+        WHERE id = NEW.ucus_id;
+
+        IF FOUND THEN
+            SELECT b.pnr_kodu, u.ucus_kodu, u.kalkis_zamani, u.varis_zamani
+            INTO v_cakisan
+            FROM biletler b
+            INNER JOIN ucuslar u ON b.ucus_id = u.id
+            WHERE b.yolcu_id = NEW.yolcu_id
+              AND b.bilet_durumu = 'ONAYLI'
+              AND (TG_OP = 'INSERT' OR b.id <> NEW.id)
+              AND u.durum IN ('PLANLANDI', 'AKTIF')
+              AND (
+                  b.ucus_id = NEW.ucus_id
+                  OR (
+                      u.kalkis_zamani < (v_yeni_varis + INTERVAL '2 hours')
+                      AND u.varis_zamani > (v_yeni_kalkis - INTERVAL '2 hours')
+                  )
+              )
+            LIMIT 1;
+
+            IF FOUND THEN
+                RAISE EXCEPTION 'HATA: Yolcunun bu tarih/saat aralığında çakışan başka bir onaylı bileti var! (Mevcut: % | Uçuş: % | % - %)',
+                    v_cakisan.pnr_kodu,
+                    v_cakisan.ucus_kodu,
+                    to_char(v_cakisan.kalkis_zamani, 'YYYY-MM-DD HH24:MI'),
+                    to_char(v_cakisan.varis_zamani, 'YYYY-MM-DD HH24:MI');
+            END IF;
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_bilet_zaman_cakisma_kontrol ON biletler;
+CREATE TRIGGER trg_bilet_zaman_cakisma_kontrol
+BEFORE INSERT OR UPDATE OF ucus_id, yolcu_id, bilet_durumu ON biletler
+FOR EACH ROW EXECUTE FUNCTION fn_bilet_zaman_cakisma_kontrol();
+
+-- =============================================================================
 -- TRIGGER 4: Uçak Kapasite Küçültme Koruması
 -- =============================================================================
 CREATE OR REPLACE FUNCTION fn_ucak_kapasite_kontrol()
@@ -788,6 +859,93 @@ END;
 $$;
 
 -- =============================================================================
+-- STORED PROCEDURE 2: Uçuş Tamamlama ve Toplu Bagaj Teslim Prosedürü
+-- Aktif/Planlı bir uçuşu atomik olarak TAMAMLANDI durumuna geçirir,
+-- onaylı biletlere ait aktif bagajları TESLIM_EDILDI olarak işaretler ve
+-- uçuşun yolcu, teslim edilen bagaj, toplam kargo ve toplam gelir özetini döndürür.
+-- =============================================================================
+CREATE OR REPLACE PROCEDURE sp_ucus_tamamla(
+    IN p_ucus_id INT,
+    INOUT p_basarili BOOLEAN DEFAULT FALSE,
+    INOUT p_yolcu_sayisi INT DEFAULT 0,
+    INOUT p_teslim_edilen_bagaj INT DEFAULT 0,
+    INOUT p_toplam_kargo_kg NUMERIC DEFAULT 0,
+    INOUT p_toplam_gelir NUMERIC DEFAULT 0,
+    INOUT p_mesaj TEXT DEFAULT ''
+)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_ucus_kodu VARCHAR(20);
+    v_durum VARCHAR(20);
+    v_mevcut_yuk NUMERIC(10,2);
+BEGIN
+    SELECT ucus_kodu, durum, mevcut_kargo_yuku_kg
+    INTO v_ucus_kodu, v_durum, v_mevcut_yuk
+    FROM ucuslar
+    WHERE id = p_ucus_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        p_basarili := FALSE;
+        p_yolcu_sayisi := 0;
+        p_teslim_edilen_bagaj := 0;
+        p_toplam_kargo_kg := 0;
+        p_toplam_gelir := 0;
+        p_mesaj := 'HATA: Tamamlanacak uçuş bulunamadı.';
+        RETURN;
+    END IF;
+
+    IF v_durum = 'TAMAMLANDI' THEN
+        p_basarili := FALSE;
+        p_yolcu_sayisi := 0;
+        p_teslim_edilen_bagaj := 0;
+        p_toplam_kargo_kg := v_mevcut_yuk;
+        p_toplam_gelir := 0;
+        p_mesaj := format('HATA: %s uçuşu zaten TAMAMLANDI durumundadır.', v_ucus_kodu);
+        RETURN;
+    END IF;
+
+    IF v_durum = 'IPTAL' THEN
+        p_basarili := FALSE;
+        p_yolcu_sayisi := 0;
+        p_teslim_edilen_bagaj := 0;
+        p_toplam_kargo_kg := v_mevcut_yuk;
+        p_toplam_gelir := 0;
+        p_mesaj := format('HATA: İptal edilmiş %s uçuşu tamamlanamaz.', v_ucus_kodu);
+        RETURN;
+    END IF;
+
+    -- Onaylı biletlere ait aktif bagajları TESLIM_EDILDI durumuna geçir
+    UPDATE bagajlar bg
+    SET durum = 'TESLIM_EDILDI'
+    FROM biletler b
+    WHERE bg.bilet_id = b.id
+      AND b.ucus_id = p_ucus_id
+      AND b.bilet_durumu = 'ONAYLI'
+      AND bg.durum IN ('TESLIM_ALINDI', 'YUKLENDI');
+
+    GET DIAGNOSTICS p_teslim_edilen_bagaj = ROW_COUNT;
+
+    -- Uçuş durumunu TAMAMLANDI olarak güncelle
+    UPDATE ucuslar
+    SET durum = 'TAMAMLANDI'
+    WHERE id = p_ucus_id;
+
+    -- Özet operasyon istatistiklerini hesapla
+    SELECT COUNT(*), COALESCE(SUM(odenen_fiyat), 0)
+    INTO p_yolcu_sayisi, p_toplam_gelir
+    FROM biletler
+    WHERE ucus_id = p_ucus_id AND bilet_durumu = 'ONAYLI';
+
+    p_toplam_kargo_kg := v_mevcut_yuk;
+    p_basarili := TRUE;
+    p_mesaj := format('%s uçuşu başarıyla tamamlandı. (%s yolcu, %s bagaj teslim edildi, %s kg kargo, toplam gelir: %s TL)',
+        v_ucus_kodu, p_yolcu_sayisi, p_teslim_edilen_bagaj, p_toplam_kargo_kg, p_toplam_gelir);
+END;
+$$;
+
+-- =============================================================================
 -- TRIGGER 6: Audit / İşlem Loglama Trigger'ı (ucuslar, biletler, bagajlar, kullanicilar)
 -- =============================================================================
 CREATE OR REPLACE FUNCTION fn_islem_logla()
@@ -854,7 +1012,14 @@ BEGIN
                 RETURN NEW;
             END IF;
             v_kayit_id := NEW.id;
-            v_aciklama := format('Kullanıcı güncellendi: %s (Rol: %s -> %s)', NEW.kullanici_adi, OLD.rol, NEW.rol);
+            IF OLD.kullanici_adi = NEW.kullanici_adi
+               AND OLD.rol = NEW.rol
+               AND OLD.ad_soyad IS NOT DISTINCT FROM NEW.ad_soyad
+               AND OLD.sifre <> NEW.sifre THEN
+                v_aciklama := format('Kullanıcı şifresi güncellendi (SHA-256): %s', NEW.kullanici_adi);
+            ELSE
+                v_aciklama := format('Kullanıcı güncellendi: %s (Rol: %s -> %s)', NEW.kullanici_adi, OLD.rol, NEW.rol);
+            END IF;
         ELSIF TG_OP = 'DELETE' THEN
             v_kayit_id := OLD.id;
             v_aciklama := format('Kullanıcı silindi: %s (Rol: %s)', OLD.kullanici_adi, OLD.rol);

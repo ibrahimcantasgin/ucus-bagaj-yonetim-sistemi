@@ -20,7 +20,7 @@ public class LoginFrame extends JFrame {
     public LoginFrame() {
         setTitle("Uluslararası Uçuş Operasyon ve Bagaj Yönetim Sistemi — Giriş");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(460, 340);
+        setSize(470, 365);
         setResizable(false);
         setLocationRelativeTo(null);
 
@@ -66,13 +66,16 @@ public class LoginFrame extends JFrame {
         rootPanel.add(formPanel, BorderLayout.CENTER);
 
         // Demo Hesap İpucu
-        JPanel footerPanel = new JPanel(new GridLayout(2, 1, 2, 2));
-        footerPanel.setBorder(BorderFactory.createTitledBorder("Demo Hesap Bilgileri"));
+        JPanel footerPanel = new JPanel(new GridLayout(3, 1, 2, 2));
+        footerPanel.setBorder(BorderFactory.createTitledBorder("Demo Hesap Bilgileri (3 Yetki Rolü — SHA-256)"));
         JLabel lblDemoAdmin = new JLabel("Kontrol Görevlisi (Admin): admin / 1234", SwingConstants.CENTER);
+        JLabel lblDemoBagaj = new JLabel("Bagaj Personeli (Yer Hizmetleri): bagaj1 / 1234", SwingConstants.CENTER);
         JLabel lblDemoYolcu = new JLabel("Yolcu Hesapları: yolcu1 / 1234  |  yolcu2 / 1234", SwingConstants.CENTER);
         lblDemoAdmin.setFont(lblDemoAdmin.getFont().deriveFont(12f));
+        lblDemoBagaj.setFont(lblDemoBagaj.getFont().deriveFont(12f));
         lblDemoYolcu.setFont(lblDemoYolcu.getFont().deriveFont(12f));
         footerPanel.add(lblDemoAdmin);
+        footerPanel.add(lblDemoBagaj);
         footerPanel.add(lblDemoYolcu);
         rootPanel.add(footerPanel, BorderLayout.SOUTH);
 
@@ -128,6 +131,10 @@ public class LoginFrame extends JFrame {
             if (kullanici.isKontrolGorevlisi()) {
                 AdminDashboardFrame adminFrame = new AdminDashboardFrame(kullanici);
                 adminFrame.setVisible(true);
+                dispose();
+            } else if (kullanici.isBagajPersoneli()) {
+                BaggageStaffDashboardFrame staffFrame = new BaggageStaffDashboardFrame(kullanici);
+                staffFrame.setVisible(true);
                 dispose();
             } else if (kullanici.isYolcu()) {
                 PassengerDashboardFrame passengerFrame = new PassengerDashboardFrame(kullanici);

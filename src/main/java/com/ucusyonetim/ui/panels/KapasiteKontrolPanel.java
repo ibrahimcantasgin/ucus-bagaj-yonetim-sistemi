@@ -3,6 +3,7 @@ package com.ucusyonetim.ui.panels;
 import com.ucusyonetim.config.DatabaseConnection;
 import com.ucusyonetim.dao.BiletDAO;
 import com.ucusyonetim.dao.UcusDAO;
+import com.ucusyonetim.dao.UcusDAO.UcusTamamlamaSonucu;
 import com.ucusyonetim.model.Ucus;
 
 import javax.swing.*;
@@ -70,11 +71,13 @@ public class KapasiteKontrolPanel extends JPanel {
         txtTestAgirlik.setText("25.00");
         inputPanel.add(txtTestAgirlik, gbc);
 
-        JButton btnTestEt = new JButton("Kapasite Kontrolü (SP)");
-        JButton btnFiyatTest = new JButton("İndirim / Fiyat Hesapla (Function)");
+        JButton btnTestEt = new JButton("Kapasite Kontrolü (SP 1)");
+        JButton btnUcusTamamla = new JButton("Uçuşu Tamamla (SP 2)");
+        JButton btnFiyatTest = new JButton("İndirim / Fiyat (Function)");
         JButton btnYenile = new JButton("Yenile");
-        JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         btnPanel.add(btnTestEt);
+        btnPanel.add(btnUcusTamamla);
         btnPanel.add(btnFiyatTest);
         btnPanel.add(btnYenile);
 
@@ -129,6 +132,7 @@ public class KapasiteKontrolPanel extends JPanel {
 
         cmbUcus.addActionListener(e -> seciliUcusBilgisiniGoster());
         btnTestEt.addActionListener(e -> proseduruCalistir());
+        btnUcusTamamla.addActionListener(e -> ucusTamamlaProseduruCalistir());
         btnFiyatTest.addActionListener(e -> fonksiyonuCalistir());
         btnYenile.addActionListener(e -> verileriYukle());
 
@@ -223,6 +227,41 @@ public class KapasiteKontrolPanel extends JPanel {
         } catch (SQLException ex) {
             JOptionPane.showMessageDialog(this,
                     "Stored Procedure çalıştırılırken hata oluştu:\n" + ex.getMessage(),
+                    "Hata", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void ucusTamamlaProseduruCalistir() {
+        Ucus ucus = (Ucus) cmbUcus.getSelectedItem();
+        if (ucus == null) {
+            JOptionPane.showMessageDialog(this, "Lütfen bir uçuş seçin.", "Uyarı", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        int onay = JOptionPane.showConfirmDialog(this,
+                ucus.getUcusKodu() + " uçuşunu sp_ucus_tamamla prosedürü ile TAMAMLANDI yapmak istediğinize emin misiniz?\n" +
+                        "(Onaylı biletlere ait aktif bagajlar otomatik TESLIM_EDILDI olacaktır.)",
+                "sp_ucus_tamamla Onayı", JOptionPane.YES_NO_OPTION);
+        if (onay != JOptionPane.YES_OPTION) {
+            return;
+        }
+        try {
+            UcusTamamlamaSonucu s = ucusDAO.ucusTamamla(ucus.getId());
+            lblSonucDurum.setText(s.isBasarili() ? "TAMAMLANDI (TRUE)" : "REDDEDİLDİ (FALSE)");
+            lblSonucDurum.setForeground(s.isBasarili() ? new Color(0, 128, 0) : new Color(185, 28, 28));
+            lblKalanKapasite.setText(String.format("Yolcu: %d | Teslim Bagaj: %d | Kargo: %s kg | Gelir: %s TL",
+                    s.getYolcuSayisi(), s.getTeslimEdilenBagaj(), s.getToplamKargoKg(), s.getToplamGelir()));
+            lblProsedureMesaj.setText(s.getMesaj());
+
+            txtLog.append(String.format(
+                    "CALL sp_ucus_tamamla(%d [%s]) => basarili=%s | yolcu=%d | teslim_bagaj=%d | kargo=%s kg | gelir=%s TL | mesaj='%s'%n",
+                    ucus.getId(), ucus.getUcusKodu(), s.isBasarili(),
+                    s.getYolcuSayisi(), s.getTeslimEdilenBagaj(), s.getToplamKargoKg(), s.getToplamGelir(), s.getMesaj()
+            ));
+            txtLog.setCaretPosition(txtLog.getDocument().getLength());
+            verileriYukle();
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "sp_ucus_tamamla çalıştırılırken hata oluştu:\n" + ex.getMessage(),
                     "Hata", JOptionPane.ERROR_MESSAGE);
         }
     }

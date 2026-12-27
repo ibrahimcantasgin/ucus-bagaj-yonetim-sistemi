@@ -3,6 +3,7 @@ package com.ucusyonetim.ui.panels;
 import com.ucusyonetim.dao.HavalimaniDAO;
 import com.ucusyonetim.dao.UcakDAO;
 import com.ucusyonetim.dao.UcusDAO;
+import com.ucusyonetim.dao.UcusDAO.UcusTamamlamaSonucu;
 import com.ucusyonetim.model.Havalimani;
 import com.ucusyonetim.model.Ucak;
 import com.ucusyonetim.model.Ucus;
@@ -26,6 +27,7 @@ public class UcusPanel extends JPanel {
     private final UcusDAO ucusDAO = new UcusDAO();
     private final UcakDAO ucakDAO = new UcakDAO();
     private final HavalimaniDAO havalimaniDAO = new HavalimaniDAO();
+    private final Runnable onFlightChanged;
 
     private final DefaultTableModel tableModel;
     private final JTable table;
@@ -44,6 +46,11 @@ public class UcusPanel extends JPanel {
     private Integer seciliId = null;
 
     public UcusPanel() {
+        this(null);
+    }
+
+    public UcusPanel(Runnable onFlightChanged) {
+        this.onFlightChanged = onFlightChanged;
         setLayout(new BorderLayout(10, 10));
         setBorder(new EmptyBorder(12, 12, 12, 12));
 
@@ -100,12 +107,14 @@ public class UcusPanel extends JPanel {
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
         JButton btnEkle = new JButton("Ekle");
         JButton btnGuncelle = new JButton("Güncelle");
+        JButton btnTamamla = new JButton("Uçuşu Tamamla (SP)");
         JButton btnSil = new JButton("Sil");
         JButton btnTemizle = new JButton("Temizle");
         JButton btnYenile = new JButton("Yenile");
 
         buttonPanel.add(btnEkle);
         buttonPanel.add(btnGuncelle);
+        buttonPanel.add(btnTamamla);
         buttonPanel.add(btnSil);
         buttonPanel.add(btnTemizle);
         buttonPanel.add(btnYenile);
@@ -130,7 +139,7 @@ public class UcusPanel extends JPanel {
         // Tablo (Yolcu kapasitesi, Kargo kapasitesi ve Baz Fiyat yan yana!)
         tableModel = new DefaultTableModel(new String[]{
                 "ID", "Uçuş Kodu", "Uçak", "Kalkış", "Varış",
-                "Kalkış Zamanı", "Yolcu (Mevcut / Kap.)",
+                "Kalkış Zamanı", "Varış Zamanı", "Yolcu (Mevcut / Kap.)",
                 "Kargo (Mevcut / Max kg)", "Baz Fiyat (TL)", "Durum"
         }, 0) {
             @Override
@@ -141,6 +150,11 @@ public class UcusPanel extends JPanel {
         table = new JTable(tableModel);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setRowHeight(26);
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        int[] genislikler = {42, 80, 175, 130, 145, 122, 122, 115, 130, 90, 88};
+        for (int i = 0; i < genislikler.length; i++) {
+            table.getColumnModel().getColumn(i).setPreferredWidth(genislikler[i]);
+        }
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 seciliSatiriFormaDoldur();
@@ -151,6 +165,7 @@ public class UcusPanel extends JPanel {
 
         btnEkle.addActionListener(e -> ekle());
         btnGuncelle.addActionListener(e -> guncelle());
+        btnTamamla.addActionListener(e -> ucusTamamla());
         btnSil.addActionListener(e -> sil());
         btnTemizle.addActionListener(e -> formuTemizle());
         btnYenile.addActionListener(e -> verileriYukle());
@@ -193,6 +208,7 @@ public class UcusPanel extends JPanel {
                         u.getKalkisIata() + " - " + u.getKalkisSehir(),
                         u.getVarisIata() + " - " + u.getVarisSehir(),
                         u.getKalkisZamani().toLocalDateTime().format(ZAMAN_FORMATI),
+                        u.getVarisZamani().toLocalDateTime().format(ZAMAN_FORMATI),
                         u.getMevcutYolcuSayisi() + " / " + u.getKoltukKapasitesi(),
                         u.getMevcutKargoYukuKg() + " / " + u.getMaxKargoKapasitesiKg(),
                         u.getBiletFiyati() + " TL",
@@ -248,6 +264,7 @@ public class UcusPanel extends JPanel {
             ucusDAO.ekle(u);
             verileriYukle();
             formuTemizle();
+            degisikligiBildir();
             JOptionPane.showMessageDialog(this, "Uçuş başarıyla eklendi.", "Bilgi", JOptionPane.INFORMATION_MESSAGE);
         } catch (SQLException ex) {
             hataGoster("Uçuş eklenemedi:\n" + ex.getMessage());
@@ -267,9 +284,48 @@ public class UcusPanel extends JPanel {
             ucusDAO.guncelle(u);
             verileriYukle();
             formuTemizle();
+            degisikligiBildir();
             JOptionPane.showMessageDialog(this, "Uçuş başarıyla güncellendi.", "Bilgi", JOptionPane.INFORMATION_MESSAGE);
         } catch (SQLException ex) {
             hataGoster("Uçuş güncellenemedi:\n" + ex.getMessage());
+        }
+    }
+
+    private void ucusTamamla() {
+        if (seciliId == null) {
+            uyariGoster("Lütfen tamamlamak için tablodan bir uçuş seçin.");
+            return;
+        }
+        int row = table.getSelectedRow();
+        String ucusKodu = (row >= 0 && row < ucusListesi.size())
+                ? ucusListesi.get(row).getUcusKodu() : ("#" + seciliId);
+
+        int onay = JOptionPane.showConfirmDialog(this,
+                ucusKodu + " uçuşunu Stored Procedure (sp_ucus_tamamla) ile TAMAMLANDI durumuna geçirmek istiyor musunuz?\n" +
+                        "(Onaylı biletlere ait aktif bagajlar otomatik olarak TESLIM_EDILDI yapılacaktır.)",
+                "Uçuş Tamamlama Onayı", JOptionPane.YES_NO_OPTION);
+        if (onay != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        try {
+            UcusTamamlamaSonucu s = ucusDAO.ucusTamamla(seciliId);
+            if (!s.isBasarili()) {
+                uyariGoster(s.getMesaj());
+                return;
+            }
+            verileriYukle();
+            formuTemizle();
+            degisikligiBildir();
+            JOptionPane.showMessageDialog(this,
+                    s.getMesaj() + "\n\n" +
+                            "Onaylı Yolcu Sayısı: " + s.getYolcuSayisi() + "\n" +
+                            "Teslim Edilen Bagaj Sayısı: " + s.getTeslimEdilenBagaj() + "\n" +
+                            "Toplam Kargo Yükü: " + s.getToplamKargoKg() + " kg\n" +
+                            "Toplam Bilet Geliri: " + s.getToplamGelir() + " TL",
+                    "Uçuş Tamamlandı (Stored Procedure)", JOptionPane.INFORMATION_MESSAGE);
+        } catch (SQLException ex) {
+            hataGoster("Uçuş tamamlanamadı:\n" + ex.getMessage());
         }
     }
 
@@ -288,9 +344,16 @@ public class UcusPanel extends JPanel {
             ucusDAO.sil(seciliId);
             verileriYukle();
             formuTemizle();
+            degisikligiBildir();
             JOptionPane.showMessageDialog(this, "Uçuş silindi.", "Bilgi", JOptionPane.INFORMATION_MESSAGE);
         } catch (SQLException ex) {
             hataGoster("Uçuş silinemedi:\n" + ex.getMessage());
+        }
+    }
+
+    private void degisikligiBildir() {
+        if (onFlightChanged != null) {
+            onFlightChanged.run();
         }
     }
 
@@ -317,7 +380,7 @@ public class UcusPanel extends JPanel {
             kalkisDt = LocalDateTime.parse(txtKalkisZamani.getText().trim(), ZAMAN_FORMATI);
             varisDt = LocalDateTime.parse(txtVarisZamani.getText().trim(), ZAMAN_FORMATI);
         } catch (DateTimeParseException ex) {
-            uyariGoster("Tarih/saat formatı geçersiz! Örnek: 2026-12-15 14:30");
+            uyariGoster("Tarih/saat formatı geçersiz! Örnek: 2026-12-29 14:30");
             return null;
         }
 

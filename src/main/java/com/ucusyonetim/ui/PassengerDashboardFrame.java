@@ -50,7 +50,12 @@ public class PassengerDashboardFrame extends JFrame {
     // 2. Sekme: Biletlerim
     private DefaultTableModel biletTableModel;
     private JTable biletTable;
+    private List<Bilet> tumBiletlerimListesi = new ArrayList<>();
     private List<Bilet> biletlerimListesi = new ArrayList<>();
+    private final JComboBox<String> cmbBiletFiltre = new JComboBox<>(new String[]{
+            "Tümü", "Aktif / Planlı", "Geçmiş (Tamamlanan)", "İptal"
+    });
+    private final JLabel lblBiletOzet = new JLabel("Biletler yükleniyor...");
 
     // 3. Sekme: Bagajlarım
     private DefaultTableModel bagajTableModel;
@@ -168,7 +173,7 @@ public class PassengerDashboardFrame extends JFrame {
 
         ucusTableModel = new DefaultTableModel(new String[]{
                 "ID", "Uçuş Kodu", "Uçak", "Kalkış", "Varış",
-                "Kalkış Zamanı", "Yolcu (Mevcut / Kap.)",
+                "Kalkış Zamanı", "Varış Zamanı", "Yolcu (Mevcut / Kap.)",
                 "Kargo (Mevcut / Max kg)", "Baz Fiyat (TL)", "Durum"
         }, 0) {
             @Override
@@ -179,6 +184,8 @@ public class PassengerDashboardFrame extends JFrame {
         ucusTable = new JTable(ucusTableModel);
         ucusTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         ucusTable.setRowHeight(26);
+        ucusTable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        kolonGenislikleriAyarla(ucusTable, new int[]{42, 80, 175, 130, 145, 122, 122, 115, 130, 90, 88});
         ucusTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 seciliUcusIndirimGoster();
@@ -201,17 +208,28 @@ public class PassengerDashboardFrame extends JFrame {
         JPanel panel = new JPanel(new BorderLayout(10, 10));
         panel.setBorder(new EmptyBorder(12, 12, 12, 12));
 
+        JPanel ustCubuk = new JPanel(new BorderLayout(8, 4));
         JPanel butonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
         JButton btnIptalEt = new JButton("Seçili Bileti İptal Et");
         JButton btnYenile = new JButton("Biletlerimi Yenile");
         butonPanel.add(btnIptalEt);
         butonPanel.add(btnYenile);
-        panel.add(butonPanel, BorderLayout.NORTH);
+
+        JPanel filtrePanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 6));
+        filtrePanel.add(new JLabel("Durum Filtresi:"));
+        filtrePanel.add(cmbBiletFiltre);
+        lblBiletOzet.setForeground(new Color(60, 75, 95));
+        lblBiletOzet.setBorder(new EmptyBorder(0, 8, 0, 4));
+        filtrePanel.add(lblBiletOzet);
+
+        ustCubuk.add(butonPanel, BorderLayout.WEST);
+        ustCubuk.add(filtrePanel, BorderLayout.EAST);
+        panel.add(ustCubuk, BorderLayout.NORTH);
 
         biletTableModel = new DefaultTableModel(new String[]{
-                "ID", "PNR", "Uçuş", "Güzergah", "Koltuk",
+                "ID", "PNR", "Uçuş", "Güzergah", "Kalkış Zamanı", "Varış Zamanı", "Uçuş Durumu", "Koltuk",
                 "Beyan Aralığı (kg)", "Mevcut Bagaj",
-                "Baz Fiyat", "İndirim", "Ek Bagaj", "Ödenen", "Açıklama", "Durum"
+                "Baz Fiyat", "İndirim", "Ek Bagaj", "Ödenen", "Açıklama", "Bilet Durumu"
         }, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -221,10 +239,13 @@ public class PassengerDashboardFrame extends JFrame {
         biletTable = new JTable(biletTableModel);
         biletTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         biletTable.setRowHeight(26);
+        biletTable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        kolonGenislikleriAyarla(biletTable, new int[]{42, 85, 72, 92, 122, 122, 95, 58, 118, 92, 85, 60, 85, 90, 290, 92});
         panel.add(new JScrollPane(biletTable), BorderLayout.CENTER);
 
         btnIptalEt.addActionListener(e -> seciliBiletiIptalEt());
         btnYenile.addActionListener(e -> biletlerimiYukle());
+        cmbBiletFiltre.addActionListener(e -> biletTablosunuFiltrele());
 
         return panel;
     }
@@ -328,6 +349,7 @@ public class PassengerDashboardFrame extends JFrame {
                         u.getKalkisIata() + " - " + u.getKalkisSehir(),
                         u.getVarisIata() + " - " + u.getVarisSehir(),
                         u.getKalkisZamani().toLocalDateTime().format(ZAMAN_FORMATI),
+                        u.getVarisZamani().toLocalDateTime().format(ZAMAN_FORMATI),
                         u.getMevcutYolcuSayisi() + " / " + u.getKoltukKapasitesi(),
                         u.getMevcutKargoYukuKg() + " / " + u.getMaxKargoKapasitesiKg(),
                         u.getBiletFiyati() + " TL",
@@ -344,11 +366,54 @@ public class PassengerDashboardFrame extends JFrame {
             return;
         }
         try {
-            biletlerimListesi = biletDAO.yolcuyaGoreGetir(aktifYolcu.getId());
-            biletTableModel.setRowCount(0);
-            for (Bilet b : biletlerimListesi) {
+            tumBiletlerimListesi = biletDAO.yolcuyaGoreGetir(aktifYolcu.getId());
+            biletTablosunuFiltrele();
+        } catch (SQLException ex) {
+            hataGoster("Biletleriniz yüklenemedi:\n" + ex.getMessage());
+        }
+    }
+
+    private void biletTablosunuFiltrele() {
+        String seciliFiltre = (String) cmbBiletFiltre.getSelectedItem();
+        if (seciliFiltre == null) {
+            seciliFiltre = "Tümü";
+        }
+
+        int aktifSayisi = 0;
+        int gecmisSayisi = 0;
+        int iptalSayisi = 0;
+        biletlerimListesi = new ArrayList<>();
+        biletTableModel.setRowCount(0);
+
+        for (Bilet b : tumBiletlerimListesi) {
+            boolean biletIptal = "IPTAL".equals(b.getBiletDurumu()) || "IPTAL".equals(b.getUcusDurumu());
+            boolean ucusGecmis = !biletIptal && "TAMAMLANDI".equals(b.getUcusDurumu());
+            boolean ucusAktif = !biletIptal && ("AKTIF".equals(b.getUcusDurumu()) || "PLANLANDI".equals(b.getUcusDurumu()));
+
+            if (ucusAktif) {
+                aktifSayisi++;
+            } else if (ucusGecmis) {
+                gecmisSayisi++;
+            } else {
+                iptalSayisi++;
+            }
+
+            boolean goster = switch (seciliFiltre) {
+                case "Aktif / Planlı" -> ucusAktif;
+                case "Geçmiş (Tamamlanan)" -> ucusGecmis;
+                case "İptal" -> biletIptal;
+                default -> true;
+            };
+
+            if (goster) {
+                biletlerimListesi.add(b);
+                String kalkisStr = (b.getKalkisZamani() != null)
+                        ? b.getKalkisZamani().toLocalDateTime().format(ZAMAN_FORMATI) : "-";
+                String varisStr = (b.getVarisZamani() != null)
+                        ? b.getVarisZamani().toLocalDateTime().format(ZAMAN_FORMATI) : "-";
                 biletTableModel.addRow(new Object[]{
                         b.getId(), b.getPnrKodu(), b.getUcusKodu(), b.getGuzergah(),
+                        kalkisStr, varisStr, b.getUcusDurumu(),
                         b.getKoltukNo(), b.getBagajAraligiMetni(),
                         b.getMevcutBagajToplamKg() + " kg",
                         b.getBazFiyat() + " TL",
@@ -359,8 +424,17 @@ public class PassengerDashboardFrame extends JFrame {
                         b.getBiletDurumu()
                 });
             }
-        } catch (SQLException ex) {
-            hataGoster("Biletleriniz yüklenemedi:\n" + ex.getMessage());
+        }
+
+        lblBiletOzet.setText(String.format(
+                "Gösterilen: %d / %d  (Aktif/Planlı: %d | Geçmiş: %d | İptal: %d)",
+                biletlerimListesi.size(), tumBiletlerimListesi.size(), aktifSayisi, gecmisSayisi, iptalSayisi
+        ));
+    }
+
+    private void kolonGenislikleriAyarla(JTable tbl, int[] genislikler) {
+        for (int i = 0; i < genislikler.length && i < tbl.getColumnModel().getColumnCount(); i++) {
+            tbl.getColumnModel().getColumn(i).setPreferredWidth(genislikler[i]);
         }
     }
 

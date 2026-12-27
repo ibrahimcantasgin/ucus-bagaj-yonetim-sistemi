@@ -74,6 +74,10 @@ public class Kullanici {
         return "KONTROL_GOREVLISI".equals(rol);
     }
 
+    public boolean isBagajPersoneli() {
+        return "BAGAJ_PERSONELI".equals(rol);
+    }
+
     public boolean isYolcu() {
         return "YOLCU".equals(rol);
     }

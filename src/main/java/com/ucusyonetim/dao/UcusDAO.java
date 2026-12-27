@@ -4,14 +4,45 @@ import com.ucusyonetim.config.DatabaseConnection;
 import com.ucusyonetim.model.Ucus;
 
 import java.math.BigDecimal;
+import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 
 public class UcusDAO {
+
+    /**
+     * sp_ucus_tamamla Stored Procedure dönüş modeli.
+     */
+    public static class UcusTamamlamaSonucu {
+        private final boolean basarili;
+        private final int yolcuSayisi;
+        private final int teslimEdilenBagaj;
+        private final BigDecimal toplamKargoKg;
+        private final BigDecimal toplamGelir;
+        private final String mesaj;
+
+        public UcusTamamlamaSonucu(boolean basarili, int yolcuSayisi, int teslimEdilenBagaj,
+                                   BigDecimal toplamKargoKg, BigDecimal toplamGelir, String mesaj) {
+            this.basarili = basarili;
+            this.yolcuSayisi = yolcuSayisi;
+            this.teslimEdilenBagaj = teslimEdilenBagaj;
+            this.toplamKargoKg = toplamKargoKg;
+            this.toplamGelir = toplamGelir;
+            this.mesaj = mesaj;
+        }
+
+        public boolean isBasarili() { return basarili; }
+        public int getYolcuSayisi() { return yolcuSayisi; }
+        public int getTeslimEdilenBagaj() { return teslimEdilenBagaj; }
+        public BigDecimal getToplamKargoKg() { return toplamKargoKg; }
+        public BigDecimal getToplamGelir() { return toplamGelir; }
+        public String getMesaj() { return mesaj; }
+    }
 
     private static final String BASE_SELECT =
             "SELECT u.id, u.ucus_kodu, u.ucak_id, u.kalkis_havalimani_id, u.varis_havalimani_id, " +
@@ -156,6 +187,48 @@ public class UcusDAO {
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             ps.executeUpdate();
+        }
+    }
+
+    /**
+     * PostgreSQL Stored Procedure (sp_ucus_tamamla) çağrısı.
+     * Uçuşu atomik olarak TAMAMLANDI yapar, aktif bagajları TESLIM_EDILDI durumuna geçirir
+     * ve yolcu/bagaj/kargo/gelir özetini döndürür.
+     */
+    public UcusTamamlamaSonucu ucusTamamla(int ucusId) throws SQLException {
+        String callSql = "CALL sp_ucus_tamamla(?, ?, ?, ?, ?, ?, ?)";
+        try (Connection conn = DatabaseConnection.getConnection();
+             CallableStatement cs = conn.prepareCall(callSql)) {
+            cs.setInt(1, ucusId);
+
+            cs.setBoolean(2, false);
+            cs.registerOutParameter(2, Types.BOOLEAN);
+
+            cs.setInt(3, 0);
+            cs.registerOutParameter(3, Types.INTEGER);
+
+            cs.setInt(4, 0);
+            cs.registerOutParameter(4, Types.INTEGER);
+
+            cs.setBigDecimal(5, BigDecimal.ZERO);
+            cs.registerOutParameter(5, Types.NUMERIC);
+
+            cs.setBigDecimal(6, BigDecimal.ZERO);
+            cs.registerOutParameter(6, Types.NUMERIC);
+
+            cs.setString(7, "");
+            cs.registerOutParameter(7, Types.VARCHAR);
+
+            cs.execute();
+
+            return new UcusTamamlamaSonucu(
+                    cs.getBoolean(2),
+                    cs.getInt(3),
+                    cs.getInt(4),
+                    cs.getBigDecimal(5),
+                    cs.getBigDecimal(6),
+                    cs.getString(7)
+            );
         }
     }
 

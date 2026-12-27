@@ -14,6 +14,7 @@ import java.util.List;
 public class RaporDAO {
 
     private static final DateTimeFormatter LOG_ZAMAN_FORMATI = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final DateTimeFormatter UCUS_ZAMAN_FORMATI = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     public static class RaporSonucu {
         private final String[] kolonlar;
@@ -87,14 +88,16 @@ public class RaporDAO {
      */
     public RaporSonucu ucusaGoreYolcuVeBagajListesi(Integer ucusId) throws SQLException {
         String[] kolonlar = {
-                "Uçuş Kodu", "Güzergah", "PNR", "Yolcu",
+                "Uçuş Kodu", "Güzergah", "Kalkış Zamanı", "Uçuş Durumu", "PNR", "Yolcu",
                 "Koltuk", "Beyan Aralığı (kg)", "Bagaj Toplamı (kg)",
-                "İndirim (%)", "Ek Bagaj (TL)", "Ödenen (TL)", "Durum"
+                "İndirim (%)", "Ek Bagaj (TL)", "Ödenen (TL)", "Bilet Durumu"
         };
 
         String sql =
                 "SELECT u.ucus_kodu, " +
                 "       (hk.iata_kodu || ' -> ' || hv.iata_kodu) AS guzergah, " +
+                "       u.kalkis_zamani, " +
+                "       u.durum AS ucus_durumu, " +
                 "       b.pnr_kodu, " +
                 "       (y.ad || ' ' || y.soyad) AS yolcu_ad_soyad, " +
                 "       b.koltuk_no, " +
@@ -112,9 +115,9 @@ public class RaporDAO {
                 "INNER JOIN yolcular y ON b.yolcu_id = y.id " +
                 "LEFT JOIN bagajlar bg ON bg.bilet_id = b.id AND bg.durum <> 'IPTAL' " +
                 (ucusId != null ? "WHERE u.id = ? " : "") +
-                "GROUP BY u.ucus_kodu, hk.iata_kodu, hv.iata_kodu, b.pnr_kodu, y.ad, y.soyad, " +
+                "GROUP BY u.ucus_kodu, hk.iata_kodu, hv.iata_kodu, u.kalkis_zamani, u.durum, b.pnr_kodu, y.ad, y.soyad, " +
                 "         b.koltuk_no, b.beyan_bagaj_kg, b.indirim_orani, b.ek_bagaj_ucreti, b.odenen_fiyat, b.bilet_durumu " +
-                "ORDER BY u.ucus_kodu, b.koltuk_no";
+                "ORDER BY u.kalkis_zamani, u.ucus_kodu, b.koltuk_no";
 
         List<Object[]> satirlar = new ArrayList<>();
         try (Connection conn = DatabaseConnection.getConnection();
@@ -124,9 +127,13 @@ public class RaporDAO {
             }
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
+                    Timestamp kalkisTs = rs.getTimestamp("kalkis_zamani");
+                    String kalkisStr = (kalkisTs != null) ? kalkisTs.toLocalDateTime().format(UCUS_ZAMAN_FORMATI) : "-";
                     satirlar.add(new Object[]{
                             rs.getString("ucus_kodu"),
                             rs.getString("guzergah"),
+                            kalkisStr,
+                            rs.getString("ucus_durumu"),
                             rs.getString("pnr_kodu"),
                             rs.getString("yolcu_ad_soyad"),
                             rs.getString("koltuk_no"),
