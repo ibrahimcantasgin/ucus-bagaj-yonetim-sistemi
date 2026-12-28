@@ -25,6 +25,7 @@ public class Ucus {
     private String kalkisSehir;
     private String varisIata;
     private String varisSehir;
+    private int teslimBekleyenBagajSayisi;
 
     public Ucus() {
     }
@@ -179,6 +180,14 @@ public class Ucus {
 
     public void setVarisSehir(String varisSehir) {
         this.varisSehir = varisSehir;
+    }
+
+    public int getTeslimBekleyenBagajSayisi() {
+        return teslimBekleyenBagajSayisi;
+    }
+
+    public void setTeslimBekleyenBagajSayisi(int teslimBekleyenBagajSayisi) {
+        this.teslimBekleyenBagajSayisi = teslimBekleyenBagajSayisi;
     }
 
     public String getGuzergah() {

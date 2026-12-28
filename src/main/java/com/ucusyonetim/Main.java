@@ -3,14 +3,16 @@ package com.ucusyonetim;
 import com.formdev.flatlaf.FlatLightLaf;
 import com.ucusyonetim.config.DatabaseInitializer;
 import com.ucusyonetim.ui.LoginFrame;
+import com.ucusyonetim.ui.UiTema;
 
 import javax.swing.*;
 
 public class Main {
 
     public static void main(String[] args) {
-        // Modern FlatLaf temasını etkinleştir
+        // Modern FlatLaf temasını ve ortak arayüz stilini etkinleştir
         FlatLightLaf.setup();
+        UiTema.uygula();
 
         // Veritabanı ve tabloları otomatik kur / kontrol et
         try {

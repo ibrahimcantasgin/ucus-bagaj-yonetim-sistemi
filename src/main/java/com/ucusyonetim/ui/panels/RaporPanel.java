@@ -4,6 +4,7 @@ import com.ucusyonetim.dao.RaporDAO;
 import com.ucusyonetim.dao.RaporDAO.RaporSonucu;
 import com.ucusyonetim.dao.UcusDAO;
 import com.ucusyonetim.model.Ucus;
+import com.ucusyonetim.ui.UiTema;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -21,7 +22,7 @@ public class RaporPanel extends JPanel {
     private final JTable table;
     private final JComboBox<UcusFiltreItem> cmbUcusFiltre = new JComboBox<>();
     private final JComboBox<String> cmbLogTabloFiltre = new JComboBox<>(new String[]{
-            "TUMU", "ucuslar", "biletler", "bagajlar", "kullanicilar"
+            "Tümü", "ucuslar", "biletler", "bagajlar", "kullanicilar"
     });
     private final JLabel lblDurum = new JLabel("Bir rapor seçerek sorguyu çalıştırabilirsiniz.");
 
@@ -46,36 +47,40 @@ public class RaporPanel extends JPanel {
 
     public RaporPanel() {
         setLayout(new BorderLayout(10, 10));
-        setBorder(new EmptyBorder(12, 12, 12, 12));
+        setBackground(UiTema.CANVAS_BG);
+        setBorder(new EmptyBorder(10, 6, 4, 6));
 
         // Üst Sorgu Kontrol Paneli
-        JPanel ustPanel = new JPanel(new BorderLayout(8, 8));
-        ustPanel.setBorder(BorderFactory.createTitledBorder("Hazır Raporlar ve SQL Sorguları"));
+        JPanel ustIcerik = new JPanel(new BorderLayout(8, 8));
+        ustIcerik.setOpaque(false);
 
-        JPanel butonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
-        JButton btnDoluluk = new JButton("Uçuş Bazlı Kargo Doluluk Oranları");
-        JButton btnYolcuBagaj = new JButton("Uçuşa Göre Yolcu ve Bagaj Listesi");
-        JButton btnHavalimaniSefer = new JButton("Havalimanı Bazlı Sefer Sayıları");
-        JButton btnIslemLoglari = new JButton("Sistem İşlem Logları (Audit Trigger)");
+        JPanel butonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        butonPanel.setOpaque(false);
+        JButton btnDoluluk = new JButton("Uçuş Doluluk Oranları");
+        UiTema.birincilButon(btnDoluluk);
+        JButton btnYolcuBagaj = new JButton("Yolcu ve Bagaj Listesi");
+        JButton btnHavalimaniSefer = new JButton("Havalimanı Sefer Sayıları");
+        JButton btnIslemLoglari = new JButton("Sistem İşlem Logları");
 
         butonPanel.add(btnDoluluk);
         butonPanel.add(btnYolcuBagaj);
         butonPanel.add(btnHavalimaniSefer);
         butonPanel.add(btnIslemLoglari);
 
-        JPanel filtrePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
-        filtrePanel.add(new JLabel("Yolcu/Bagaj Uçuş Filtresi:"));
-        cmbUcusFiltre.setPreferredSize(new Dimension(260, 26));
+        JPanel filtrePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        filtrePanel.setOpaque(false);
+        filtrePanel.add(new JLabel("Uçuş Filtresi:"));
+        cmbUcusFiltre.setPreferredSize(new Dimension(250, 28));
         filtrePanel.add(cmbUcusFiltre);
-        filtrePanel.add(new JLabel("Log Tablo Filtresi:"));
-        cmbLogTabloFiltre.setPreferredSize(new Dimension(140, 26));
+        filtrePanel.add(new JLabel("Log Tablosu:"));
+        cmbLogTabloFiltre.setPreferredSize(new Dimension(135, 28));
         filtrePanel.add(cmbLogTabloFiltre);
-        JButton btnFiltreYenile = new JButton("Listeyi Yenile");
+        JButton btnFiltreYenile = new JButton("Yenile");
         filtrePanel.add(btnFiltreYenile);
 
-        ustPanel.add(butonPanel, BorderLayout.NORTH);
-        ustPanel.add(filtrePanel, BorderLayout.SOUTH);
-        add(ustPanel, BorderLayout.NORTH);
+        ustIcerik.add(butonPanel, BorderLayout.NORTH);
+        ustIcerik.add(filtrePanel, BorderLayout.SOUTH);
+        add(UiTema.kartPanel("Raporlar", ustIcerik), BorderLayout.NORTH);
 
         // Sonuç Tablosu
         tableModel = new DefaultTableModel() {
@@ -85,12 +90,13 @@ public class RaporPanel extends JPanel {
             }
         };
         table = new JTable(tableModel);
-        table.setRowHeight(26);
+        UiTema.tabloStil(table);
         table.setAutoCreateRowSorter(true);
         add(new JScrollPane(table), BorderLayout.CENTER);
 
         // Alt Durum Çubuğu
-        lblDurum.setBorder(new EmptyBorder(4, 4, 4, 4));
+        lblDurum.setForeground(UiTema.TEXT_MUTED);
+        lblDurum.setBorder(new EmptyBorder(4, 4, 2, 4));
         add(lblDurum, BorderLayout.SOUTH);
 
         btnDoluluk.addActionListener(e -> kargoDolulukRaporuCalistir());
@@ -148,9 +154,10 @@ public class RaporPanel extends JPanel {
 
     private void islemLoglariRaporuCalistir() {
         try {
-            String tablo = (String) cmbLogTabloFiltre.getSelectedItem();
+            String secim = (String) cmbLogTabloFiltre.getSelectedItem();
+            String tablo = "Tümü".equals(secim) ? "TUMU" : secim;
             RaporSonucu sonuc = raporDAO.islemLoglariRaporu(tablo);
-            String baslik = "Sistem İşlem Logları (Audit Trigger)" + (tablo != null ? " [" + tablo + "]" : "");
+            String baslik = "Sistem İşlem Logları" + (secim != null ? " — " + secim : "");
             tabloyuDoldur(baslik, sonuc);
         } catch (SQLException ex) {
             hataGoster("İşlem logları yüklenirken hata oluştu:\n" + ex.getMessage());

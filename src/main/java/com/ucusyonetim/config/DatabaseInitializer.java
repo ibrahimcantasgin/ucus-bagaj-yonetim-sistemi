@@ -60,6 +60,14 @@ public final class DatabaseInitializer {
             // (yeni trigger, SP, tablo ve örnek veriler) her açılışta güvenle senkronize edilir.
             executeSqlFile(conn, schemaPath);
             executeSqlFile(conn, seedPath);
+
+            // Varış saati geçmiş aktif/planlı uçuşları otomatik olarak TAMAMLANDI yap
+            try (Statement stmt = conn.createStatement()) {
+                stmt.executeUpdate(
+                        "UPDATE ucuslar SET durum = 'TAMAMLANDI' " +
+                        "WHERE durum IN ('PLANLANDI', 'AKTIF') AND varis_zamani <= CURRENT_TIMESTAMP"
+                );
+            }
         }
     }
 

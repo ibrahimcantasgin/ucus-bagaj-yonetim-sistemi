@@ -3,8 +3,9 @@ package com.ucusyonetim.ui.panels;
 import com.ucusyonetim.config.DatabaseConnection;
 import com.ucusyonetim.dao.BiletDAO;
 import com.ucusyonetim.dao.UcusDAO;
-import com.ucusyonetim.dao.UcusDAO.UcusTamamlamaSonucu;
+import com.ucusyonetim.dao.UcusDAO.RotarSonucu;
 import com.ucusyonetim.model.Ucus;
+import com.ucusyonetim.ui.UiTema;
 
 import javax.swing.*;
 import javax.swing.border.CompoundBorder;
@@ -39,8 +40,9 @@ public class KapasiteKontrolPanel extends JPanel {
     private final JLabel lblBazFiyatOzet = new JLabel("-");
     private final JLabel lblUcusDurumOzet = new JLabel("-");
 
-    // Sol Kart: Kargo Kapasite Kontrolü & Uçuş Tamamlama
+    // Sol Kart: Kargo Kapasite Kontrolü & Rötar Ekleme
     private final JTextField txtKargoAgirlik = new JTextField(10);
+    private final JTextField txtRotarSaat = new JTextField(6);
     private final JLabel lblKapasiteDurum = new JLabel("Kontrol bekleniyor");
     private final JLabel lblKalanKapasite = new JLabel("-");
     private final JLabel lblKapasiteAciklama = new JLabel("Ağırlık girip 'Kontrol Et' butonuna basın.");
@@ -57,53 +59,57 @@ public class KapasiteKontrolPanel extends JPanel {
     private final JTextArea txtLog = new JTextArea(6, 50);
 
     public KapasiteKontrolPanel() {
-        setLayout(new BorderLayout(12, 12));
-        setBorder(new EmptyBorder(14, 16, 14, 16));
+        setLayout(new BorderLayout(10, 10));
+        setBackground(UiTema.CANVAS_BG);
+        setBorder(new EmptyBorder(10, 6, 4, 6));
 
         // 1) Üst Alan: Uçuş Seçimi ve 4 Özet Kartı
-        JPanel ustKapsayici = new JPanel(new BorderLayout(10, 10));
-        ustKapsayici.setBorder(BorderFactory.createTitledBorder("Seçili Uçuş Özeti"));
+        JPanel ustIcerik = new JPanel(new BorderLayout(10, 8));
+        ustIcerik.setOpaque(false);
 
         JPanel ucusSecimSatiri = new JPanel(new BorderLayout(8, 0));
-        ucusSecimSatiri.setBorder(new EmptyBorder(4, 6, 4, 6));
-        JLabel lblUcus = new JLabel("Uçuş Seçin:");
+        ucusSecimSatiri.setOpaque(false);
+        JLabel lblUcus = new JLabel("Uçuş:");
         lblUcus.setFont(lblUcus.getFont().deriveFont(Font.BOLD, 12.5f));
-        JButton btnYenile = new JButton("Listeyi Yenile");
+        JButton btnYenile = new JButton("Yenile");
         ucusSecimSatiri.add(lblUcus, BorderLayout.WEST);
         ucusSecimSatiri.add(cmbUcus, BorderLayout.CENTER);
         ucusSecimSatiri.add(btnYenile, BorderLayout.EAST);
 
         JPanel ozetKartlar = new JPanel(new GridLayout(1, 4, 10, 0));
-        ozetKartlar.setBorder(new EmptyBorder(2, 6, 6, 6));
+        ozetKartlar.setOpaque(false);
         ozetKartlar.add(ozetKartiOlustur("Yolcu Doluluğu", lblYolcuOzet, new Color(241, 245, 252)));
         ozetKartlar.add(ozetKartiOlustur("Kargo Yükü", lblKargoOzet, new Color(241, 245, 252)));
         ozetKartlar.add(ozetKartiOlustur("Baz Bilet Fiyatı", lblBazFiyatOzet, new Color(242, 248, 245)));
         ozetKartlar.add(ozetKartiOlustur("Uçuş Durumu", lblUcusDurumOzet, new Color(248, 246, 240)));
 
-        ustKapsayici.add(ucusSecimSatiri, BorderLayout.NORTH);
-        ustKapsayici.add(ozetKartlar, BorderLayout.CENTER);
-        add(ustKapsayici, BorderLayout.NORTH);
+        ustIcerik.add(ucusSecimSatiri, BorderLayout.NORTH);
+        ustIcerik.add(ozetKartlar, BorderLayout.CENTER);
+        add(UiTema.kartPanel("Seçili Uçuş Özeti", ustIcerik), BorderLayout.NORTH);
 
         // 2) Orta Alan: İki Ayrı Temiz İşlem Kartı (Kapasite + Fiyat)
         JPanel ikiKartPanel = new JPanel(new GridLayout(1, 2, 12, 0));
+        ikiKartPanel.setOpaque(false);
         ikiKartPanel.add(kapasiteKartiniOlustur());
         ikiKartPanel.add(fiyatKartiniOlustur());
 
         // 3) Alt Alan: İşlem Geçmişi
         txtLog.setEditable(false);
         txtLog.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        JPanel logPanel = new JPanel(new BorderLayout(4, 4));
-        logPanel.setBorder(BorderFactory.createTitledBorder("İşlem Geçmişi (Veritabanı Çağrı Kayıtları)"));
-        logPanel.add(new JScrollPane(txtLog), BorderLayout.CENTER);
+        JPanel logIcerik = new JPanel(new BorderLayout(4, 4));
+        logIcerik.setOpaque(false);
+        logIcerik.add(new JScrollPane(txtLog), BorderLayout.CENTER);
 
-        JPanel logAlt = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 2));
+        JPanel logAlt = new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0));
+        logAlt.setOpaque(false);
         JButton btnLogTemizle = new JButton("Geçmişi Temizle");
         logAlt.add(btnLogTemizle);
-        logPanel.add(logAlt, BorderLayout.SOUTH);
+        logIcerik.add(logAlt, BorderLayout.SOUTH);
 
         JPanel merkezPanel = new JPanel(new BorderLayout(10, 10));
+        merkezPanel.setOpaque(false);
         merkezPanel.add(ikiKartPanel, BorderLayout.NORTH);
-        merkezPanel.add(logPanel, BorderLayout.CENTER);
+        merkezPanel.add(UiTema.kartPanel("İşlem Geçmişi", logIcerik), BorderLayout.CENTER);
         add(merkezPanel, BorderLayout.CENTER);
 
         cmbUcus.addActionListener(e -> seciliUcusBilgisiniGoster());
@@ -133,22 +139,21 @@ public class KapasiteKontrolPanel extends JPanel {
     }
 
     private JPanel kapasiteKartiniOlustur() {
-        JPanel kart = new JPanel(new BorderLayout(8, 10));
-        kart.setBorder(new CompoundBorder(
-                BorderFactory.createTitledBorder("Kargo Kapasite Kontrolü & Uçuş Tamamlama"),
-                new EmptyBorder(6, 10, 8, 10)
-        ));
+        JPanel icerik = new JPanel(new BorderLayout(8, 8));
+        icerik.setOpaque(false);
 
         // Üst giriş satırı
         JPanel girisSatiri = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        girisSatiri.setOpaque(false);
         girisSatiri.add(new JLabel("Eklenecek Ağırlık (kg):"));
         txtKargoAgirlik.setText("25");
         girisSatiri.add(txtKargoAgirlik);
         JButton btnKontrolEt = new JButton("Kapasiteyi Kontrol Et");
+        UiTema.birincilButon(btnKontrolEt);
         btnKontrolEt.setToolTipText("PostgreSQL sp_agirlik_kapasite_kontrol saklı yordamını çağırır");
         girisSatiri.add(btnKontrolEt);
 
-        // Sonuç satırları (insan dostu Türkçe başlıklar!)
+        // Sonuç satırları
         JPanel sonucIzgara = new JPanel(new GridBagLayout());
         sonucIzgara.setBackground(new Color(248, 250, 252));
         sonucIzgara.setBorder(new CompoundBorder(
@@ -161,10 +166,10 @@ public class KapasiteKontrolPanel extends JPanel {
         g.fill = GridBagConstraints.HORIZONTAL;
 
         lblKapasiteDurum.setFont(lblKapasiteDurum.getFont().deriveFont(Font.BOLD, 14f));
-        lblKapasiteDurum.setForeground(new Color(90, 105, 120));
+        lblKapasiteDurum.setForeground(UiTema.TEXT_MUTED);
         lblKalanKapasite.setFont(lblKalanKapasite.getFont().deriveFont(Font.BOLD, 13f));
         lblKapasiteAciklama.setFont(lblKapasiteAciklama.getFont().deriveFont(Font.PLAIN, 12f));
-        lblKapasiteAciklama.setForeground(new Color(70, 82, 95));
+        lblKapasiteAciklama.setForeground(UiTema.TEXT_MUTED);
 
         g.gridx = 0; g.gridy = 0; g.weightx = 0;
         sonucIzgara.add(new JLabel("Kontrol Sonucu:"), g);
@@ -172,7 +177,7 @@ public class KapasiteKontrolPanel extends JPanel {
         sonucIzgara.add(lblKapasiteDurum, g);
 
         g.gridx = 0; g.gridy = 1; g.weightx = 0;
-        sonucIzgara.add(new JLabel("Kalan Kargo Kapasitesi:"), g);
+        sonucIzgara.add(new JLabel("Kalan Kapasite:"), g);
         g.gridx = 1; g.weightx = 1.0;
         sonucIzgara.add(lblKalanKapasite, g);
 
@@ -181,41 +186,40 @@ public class KapasiteKontrolPanel extends JPanel {
         g.gridx = 1; g.weightx = 1.0;
         sonucIzgara.add(lblKapasiteAciklama, g);
 
-        // Alt: Uçuş Tamamlama (SP 2)
-        JPanel tamamlamaSatiri = new JPanel(new BorderLayout(8, 0));
-        tamamlamaSatiri.setBorder(new EmptyBorder(4, 2, 0, 2));
-        JButton btnUcusTamamla = new JButton("Seçili Uçuşu Tamamla");
-        btnUcusTamamla.setToolTipText("PostgreSQL sp_ucus_tamamla saklı yordamı ile uçuşu kapatır ve aktif bagajları teslim edildi yapar");
-        JLabel lblTamamlaBilgi = new JLabel("Aktif bagajları teslim edildi yapar ve uçuşu kapatır.");
-        lblTamamlaBilgi.setFont(lblTamamlaBilgi.getFont().deriveFont(Font.PLAIN, 11.5f));
-        lblTamamlaBilgi.setForeground(new Color(95, 108, 122));
-        tamamlamaSatiri.add(btnUcusTamamla, BorderLayout.WEST);
-        tamamlamaSatiri.add(lblTamamlaBilgi, BorderLayout.CENTER);
+        // Alt: Rötar Ekleme (Kontrol Görevlisi Yetkisi)
+        JPanel rotarSatiri = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        rotarSatiri.setOpaque(false);
+        rotarSatiri.add(new JLabel("Rötar Süresi (saat):"));
+        txtRotarSaat.setText("2");
+        rotarSatiri.add(txtRotarSaat);
+        JButton btnRotarEkle = new JButton("Rötar Ekle");
+        btnRotarEkle.setToolTipText("PostgreSQL sp_ucus_rotar_ekle saklı yordamı ile kalkış ve varış saatlerini ileri kaydırır");
+        rotarSatiri.add(btnRotarEkle);
 
-        kart.add(girisSatiri, BorderLayout.NORTH);
-        kart.add(sonucIzgara, BorderLayout.CENTER);
-        kart.add(tamamlamaSatiri, BorderLayout.SOUTH);
+        icerik.add(girisSatiri, BorderLayout.NORTH);
+        icerik.add(sonucIzgara, BorderLayout.CENTER);
+        icerik.add(rotarSatiri, BorderLayout.SOUTH);
 
         btnKontrolEt.addActionListener(e -> proseduruCalistir());
         txtKargoAgirlik.addActionListener(e -> proseduruCalistir());
-        btnUcusTamamla.addActionListener(e -> ucusTamamlaProseduruCalistir());
+        btnRotarEkle.addActionListener(e -> rotarProseduruCalistir());
+        txtRotarSaat.addActionListener(e -> rotarProseduruCalistir());
 
-        return kart;
+        return UiTema.kartPanel("Kargo Kapasite Kontrolü & Rötar", icerik);
     }
 
     private JPanel fiyatKartiniOlustur() {
-        JPanel kart = new JPanel(new BorderLayout(8, 10));
-        kart.setBorder(new CompoundBorder(
-                BorderFactory.createTitledBorder("Bilet Fiyat & İndirim Hesaplama"),
-                new EmptyBorder(6, 10, 8, 10)
-        ));
+        JPanel icerik = new JPanel(new BorderLayout(8, 8));
+        icerik.setOpaque(false);
 
         // Üst giriş satırı
         JPanel girisSatiri = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        girisSatiri.setOpaque(false);
         girisSatiri.add(new JLabel("Bagaj Beyanı (kg):"));
         txtBeyanBagaj.setText("40");
         girisSatiri.add(txtBeyanBagaj);
         JButton btnFiyatHesapla = new JButton("Fiyatı Hesapla");
+        UiTema.birincilButon(btnFiyatHesapla);
         btnFiyatHesapla.setToolTipText("PostgreSQL fn_bilet_fiyat_hesapla fonksiyonunu çağırır");
         girisSatiri.add(btnFiyatHesapla);
 
@@ -235,7 +239,7 @@ public class KapasiteKontrolPanel extends JPanel {
         lblFiyatIndirim.setFont(lblFiyatIndirim.getFont().deriveFont(Font.BOLD, 13f));
         lblFiyatEkBagaj.setFont(lblFiyatEkBagaj.getFont().deriveFont(Font.PLAIN, 13f));
         lblFiyatToplam.setFont(lblFiyatToplam.getFont().deriveFont(Font.BOLD, 15f));
-        lblFiyatToplam.setForeground(new Color(0, 115, 55));
+        lblFiyatToplam.setForeground(UiTema.SUCCESS);
 
         g.gridx = 0; g.gridy = 0; g.weightx = 0;
         sonucIzgara.add(new JLabel("Baz Fiyat:"), g);
@@ -243,39 +247,37 @@ public class KapasiteKontrolPanel extends JPanel {
         sonucIzgara.add(lblFiyatBaz, g);
 
         g.gridx = 2; g.weightx = 0;
-        sonucIzgara.add(new JLabel("Uygulanan İndirim:"), g);
+        sonucIzgara.add(new JLabel("İndirim:"), g);
         g.gridx = 3; g.weightx = 0.55;
         sonucIzgara.add(lblFiyatIndirim, g);
 
         g.gridx = 0; g.gridy = 1; g.weightx = 0;
-        sonucIzgara.add(new JLabel("Ek Bagaj Ücreti:"), g);
+        sonucIzgara.add(new JLabel("Ek Bagaj:"), g);
         g.gridx = 1; g.weightx = 0.45;
         sonucIzgara.add(lblFiyatEkBagaj, g);
 
         g.gridx = 2; g.weightx = 0;
-        sonucIzgara.add(new JLabel("Ödenecek Toplam:"), g);
+        sonucIzgara.add(new JLabel("Toplam:"), g);
         g.gridx = 3; g.weightx = 0.55;
         sonucIzgara.add(lblFiyatToplam, g);
 
         g.gridx = 0; g.gridy = 2; g.gridwidth = 4; g.weightx = 1.0;
         lblFiyatAciklama.setFont(lblFiyatAciklama.getFont().deriveFont(Font.PLAIN, 11.5f));
-        lblFiyatAciklama.setForeground(new Color(70, 92, 85));
+        lblFiyatAciklama.setForeground(UiTema.TEXT_MUTED);
         sonucIzgara.add(lblFiyatAciklama, g);
 
-        // Alt: Kısa tarife rehberi
         JLabel lblTarife = new JLabel("Tarife: ≤40 kg ücretsiz • 40–60 kg: +2.000 TL • 60–80 kg: +4.000 TL • 80–100 kg: +6.000 TL");
         lblTarife.setFont(lblTarife.getFont().deriveFont(Font.PLAIN, 11f));
-        lblTarife.setForeground(new Color(95, 108, 122));
-        lblTarife.setBorder(new EmptyBorder(4, 2, 0, 2));
+        lblTarife.setForeground(UiTema.TEXT_MUTED);
 
-        kart.add(girisSatiri, BorderLayout.NORTH);
-        kart.add(sonucIzgara, BorderLayout.CENTER);
-        kart.add(lblTarife, BorderLayout.SOUTH);
+        icerik.add(girisSatiri, BorderLayout.NORTH);
+        icerik.add(sonucIzgara, BorderLayout.CENTER);
+        icerik.add(lblTarife, BorderLayout.SOUTH);
 
         btnFiyatHesapla.addActionListener(e -> fonksiyonuCalistir(true));
         txtBeyanBagaj.addActionListener(e -> fonksiyonuCalistir(true));
 
-        return kart;
+        return UiTema.kartPanel("Bilet Fiyat & İndirim Hesaplama", icerik);
     }
 
     public void verileriYukle() {
@@ -385,37 +387,47 @@ public class KapasiteKontrolPanel extends JPanel {
         }
     }
 
-    private void ucusTamamlaProseduruCalistir() {
+    private void rotarProseduruCalistir() {
         Ucus ucus = (Ucus) cmbUcus.getSelectedItem();
         if (ucus == null) {
             JOptionPane.showMessageDialog(this, "Lütfen bir uçuş seçin.", "Uyarı", JOptionPane.WARNING_MESSAGE);
             return;
         }
+        BigDecimal rotarSaat;
+        try {
+            rotarSaat = new BigDecimal(txtRotarSaat.getText().trim().replace(',', '.'));
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(this, "Lütfen geçerli bir rötar saati girin (örn: 1, 2 veya 1.5).", "Uyarı", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
         int onay = JOptionPane.showConfirmDialog(this,
-                ucus.getUcusKodu() + " uçuşunu TAMAMLANDI durumuna geçirmek istediğinize emin misiniz?\n" +
-                        "(Onaylı biletlere ait aktif bagajlar otomatik olarak TESLIM_EDILDI yapılacaktır.)",
-                "Uçuş Tamamlama Onayı", JOptionPane.YES_NO_OPTION);
+                ucus.getUcusKodu() + " uçuşuna +" + sayiFormatla(rotarSaat) + " saat rötar eklemek istediğinize emin misiniz?\n" +
+                        "Kalkış ve varış saatleri ileri kaydırılacaktır.",
+                "Rötar Onayı", JOptionPane.YES_NO_OPTION);
         if (onay != JOptionPane.YES_OPTION) {
             return;
         }
         try {
-            UcusTamamlamaSonucu s = ucusDAO.ucusTamamla(ucus.getId());
-            lblKapasiteDurum.setText(s.isBasarili() ? "Uçuş Tamamlandı" : "İşlem Reddedildi");
-            lblKapasiteDurum.setForeground(s.isBasarili() ? new Color(0, 128, 55) : new Color(185, 28, 28));
-            lblKalanKapasite.setText(String.format("%d yolcu • %d bagaj teslim • %s",
-                    s.getYolcuSayisi(), s.getTeslimEdilenBagaj(), paraFormatla(s.getToplamGelir())));
+            RotarSonucu s = ucusDAO.rotarEkle(ucus.getId(), rotarSaat);
+            lblKapasiteDurum.setText(s.isBasarili() ? ("Rötar Uygulandı (+" + sayiFormatla(rotarSaat) + " saat)") : "İşlem Reddedildi");
+            lblKapasiteDurum.setForeground(s.isBasarili() ? UiTema.SUCCESS : UiTema.DANGER);
+            lblKalanKapasite.setText(s.isBasarili() && s.getYeniKalkis() != null
+                    ? (s.getYeniKalkis().toLocalDateTime().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+                    + " → " + s.getYeniVaris().toLocalDateTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")))
+                    : "-");
             lblKapasiteAciklama.setText(s.getMesaj());
 
             txtLog.append(String.format(
-                    "[Uçuş Tamamlama] %s → %s | Yolcu: %d, Teslim Bagaj: %d, Kargo: %s kg, Gelir: %s  (sp_ucus_tamamla)%n",
-                    ucus.getUcusKodu(), s.isBasarili() ? "TAMAMLANDI" : "REDDEDİLDİ",
-                    s.getYolcuSayisi(), s.getTeslimEdilenBagaj(), sayiFormatla(s.getToplamKargoKg()), paraFormatla(s.getToplamGelir())
+                    "[Rötar Ekleme] %s (+%s saat) → %s | %s  (sp_ucus_rotar_ekle)%n",
+                    ucus.getUcusKodu(), sayiFormatla(rotarSaat),
+                    s.isBasarili() ? "UYGULANDI" : "REDDEDİLDİ", s.getMesaj()
             ));
             txtLog.setCaretPosition(txtLog.getDocument().getLength());
             verileriYukle();
         } catch (SQLException ex) {
             JOptionPane.showMessageDialog(this,
-                    "Uçuş tamamlama işlemi başarısız:\n" + ex.getMessage(),
+                    "Rötar ekleme işlemi başarısız:\n" + ex.getMessage(),
                     "Hata", JOptionPane.ERROR_MESSAGE);
         }
     }

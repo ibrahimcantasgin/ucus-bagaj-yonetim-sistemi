@@ -38,26 +38,19 @@ public class AdminDashboardFrame extends JFrame {
         setLocationRelativeTo(null);
 
         JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(UiTema.CANVAS_BG);
 
         // Üst Bilgi ve Çıkış Çubuğu
-        JPanel topBar = new JPanel(new BorderLayout());
-        topBar.setBorder(new EmptyBorder(10, 16, 10, 16));
-        topBar.setBackground(new Color(240, 244, 248));
-
-        JLabel lblBaslik = new JLabel("Uluslararası Uçuş Operasyon ve Bagaj Yönetimi");
-        lblBaslik.setFont(lblBaslik.getFont().deriveFont(Font.BOLD, 16f));
-
-        JPanel sagPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
-        sagPanel.setOpaque(false);
-        JLabel lblKullanici = new JLabel("Kullanıcı: " + kullanici.getAdSoyad() + " (Kontrol Görevlisi)");
-        lblKullanici.setFont(lblKullanici.getFont().deriveFont(Font.BOLD, 13f));
-        JButton btnCikis = new JButton("Çıkış Yap");
-
-        sagPanel.add(lblKullanici);
-        sagPanel.add(btnCikis);
-
-        topBar.add(lblBaslik, BorderLayout.WEST);
-        topBar.add(sagPanel, BorderLayout.EAST);
+        JPanel topBar = UiTema.ustBaslikOlustur(
+                "Uçuş Operasyon ve Bagaj Yönetimi",
+                "Kontrol Görevlisi",
+                kullanici.getAdSoyad(),
+                UiTema.NAVY,
+                () -> {
+                    new LoginFrame().setVisible(true);
+                    dispose();
+                }
+        );
         root.add(topBar, BorderLayout.NORTH);
 
         // Sekmeler
@@ -72,6 +65,7 @@ public class AdminDashboardFrame extends JFrame {
         ucusPanel = new UcusPanel(this::ucusDegisti);
 
         JTabbedPane tabbedPane = new JTabbedPane();
+        tabbedPane.setBorder(new EmptyBorder(6, 10, 10, 10));
         tabbedPane.addTab("Havalimanları", havalimaniPanel);
         tabbedPane.addTab("Uçaklar", ucakPanel);
         tabbedPane.addTab("Uçuşlar", ucusPanel);
@@ -79,8 +73,8 @@ public class AdminDashboardFrame extends JFrame {
         tabbedPane.addTab("Yolcular", yolcuPanel);
         tabbedPane.addTab("Biletler", biletPanel);
         tabbedPane.addTab("Bagajlar", bagajPanel);
-        tabbedPane.addTab("Kapasite & Fiyat Kontrolü", kapasiteKontrolPanel);
-        tabbedPane.addTab("Raporlar ve Sorgular", raporPanel);
+        tabbedPane.addTab("Kapasite & Fiyat", kapasiteKontrolPanel);
+        tabbedPane.addTab("Raporlar", raporPanel);
 
         tabbedPane.addChangeListener(e -> {
             Component selected = tabbedPane.getSelectedComponent();
@@ -107,11 +101,6 @@ public class AdminDashboardFrame extends JFrame {
 
         root.add(tabbedPane, BorderLayout.CENTER);
         setContentPane(root);
-
-        btnCikis.addActionListener(e -> {
-            new LoginFrame().setVisible(true);
-            dispose();
-        });
     }
 
     private void bagajDegisti() {

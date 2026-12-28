@@ -148,6 +148,15 @@ WHERE (ucuslar.kalkis_zamani < TIMESTAMP '2026-12-29 00:00:00'
   AND (ucuslar.kalkis_zamani IS DISTINCT FROM EXCLUDED.kalkis_zamani
        OR ucuslar.varis_zamani IS DISTINCT FROM EXCLUDED.varis_zamani);
 
+-- 4B. İNMİŞ (VARIS SAATİ GEÇMİŞ) DEMO UÇUŞLARI — Otomatik TAMAMLANDI + Bagaj Personeli Toplu Teslim Demosu
+-- Başlangıçta AKTIF eklenir, bilet ve YUKLENDI bagajları yüklendikten sonra otomatik zaman kontrolü
+-- ile TAMAMLANDI durumuna geçer; böylece Bagaj Personeli inmiş uçuşun bagajlarını teslim edebilir.
+INSERT INTO ucuslar (ucus_kodu, ucak_id, kalkis_havalimani_id, varis_havalimani_id, kalkis_zamani, varis_zamani, bilet_fiyati, durum)
+VALUES
+    ('TK1401', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRG'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='FRA'), TIMESTAMP '2026-12-28 08:30:00', TIMESTAMP '2026-12-28 11:45:00', 4000.00, 'AKTIF'),
+    ('PC1402', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRB'), (SELECT id FROM havalimanlari WHERE iata_kodu='SAW'), (SELECT id FROM havalimanlari WHERE iata_kodu='LHR'), TIMESTAMP '2026-12-28 12:15:00', TIMESTAMP '2026-12-28 16:20:00', 5000.00, 'AKTIF')
+ON CONFLICT (ucus_kodu) DO NOTHING;
+
 -- 5. YOLCULAR (12 Yolcu: 8 kullanıcı hesabına bağlı + 4 gişe/hesapsız yolcu)
 INSERT INTO yolcular (kullanici_id, tc_kimlik_no, ad, soyad, telefon, email)
 VALUES
@@ -232,11 +241,18 @@ FROM (VALUES
     -- TK1907 (25.01 ZRH), TK0780 (26.01 DOH), TK1721 (27.01 BER) -> %30 İndirimli Ocak 2027 seferleri
     ('PNR2047', 'TK1907', '22334455667', '7C',   35.00::NUMERIC),
     ('PNR2048', 'TK0780', '33445566778', '14A',  50.00::NUMERIC),
-    ('PNR2049', 'TK1721', '11223344556', '6F',   40.00::NUMERIC)
+    ('PNR2049', 'TK1721', '11223344556', '6F',   40.00::NUMERIC),
+    -- İnmiş Demo Uçuşları (28.12.2026 TK1401 & PC1402 — Bagaj Personeli Toplu Teslim Demosu!)
+    ('PNR2050', 'TK1401', '12345678901', '5A',   30.00::NUMERIC),
+    ('PNR2051', 'TK1401', '23456789012', '5B',   35.00::NUMERIC),
+    ('PNR2052', 'TK1401', '45678901234', '5C',   25.00::NUMERIC),
+    ('PNR2053', 'PC1402', '56789012345', '9A',   40.00::NUMERIC),
+    ('PNR2054', 'PC1402', '67890123456', '9B',   30.00::NUMERIC)
 ) AS v(pnr, ucus_kodu, tc, koltuk, beyan)
 INNER JOIN ucuslar u ON u.ucus_kodu = v.ucus_kodu
 INNER JOIN yolcular y ON y.tc_kimlik_no = v.tc
-WHERE NOT EXISTS (SELECT 1 FROM biletler b WHERE b.pnr_kodu = v.pnr)
+WHERE u.durum IN ('PLANLANDI', 'AKTIF')
+  AND NOT EXISTS (SELECT 1 FROM biletler b WHERE b.pnr_kodu = v.pnr)
   AND NOT EXISTS (
       SELECT 1 FROM biletler b
       WHERE b.ucus_id = u.id AND b.koltuk_no = v.koltuk AND b.bilet_durumu = 'ONAYLI'
@@ -308,8 +324,16 @@ FROM (VALUES
     -- TK1907 (25.01 Zürih), TK0780 (26.01 Doha), TK1721 (27.01 Berlin)
     ('PNR2047', 'BGJ-2027-2018',  33.00::NUMERIC, 'KABIN_DISI', 'TESLIM_ALINDI'),
     ('PNR2048', 'BGJ-2027-2019',  48.00::NUMERIC, 'KABIN_DISI', 'TESLIM_ALINDI'),
-    ('PNR2049', 'BGJ-2027-2020',  38.00::NUMERIC, 'KABIN_DISI', 'TESLIM_ALINDI')
+    ('PNR2049', 'BGJ-2027-2020',  38.00::NUMERIC, 'KABIN_DISI', 'TESLIM_ALINDI'),
+    -- İnmiş Demo Uçuşları (TK1401 & PC1402 — Teslim Bekleyen YUKLENDI Bagajlar)
+    ('PNR2050', 'BGJ-2026-1033',  28.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
+    ('PNR2051', 'BGJ-2026-1034',  33.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
+    ('PNR2052', 'BGJ-2026-1035',  24.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
+    ('PNR2053', 'BGJ-2026-1036',  38.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI'),
+    ('PNR2054', 'BGJ-2026-1037',  28.00::NUMERIC, 'KABIN_DISI', 'YUKLENDI')
 ) AS v(pnr, etiket, agirlik, tip, durum)
 INNER JOIN biletler b ON b.pnr_kodu = v.pnr
+INNER JOIN ucuslar u ON b.ucus_id = u.id
 WHERE b.bilet_durumu = 'ONAYLI'
+  AND u.durum IN ('PLANLANDI', 'AKTIF')
   AND NOT EXISTS (SELECT 1 FROM bagajlar bg WHERE bg.bagaj_etiket_no = v.etiket);

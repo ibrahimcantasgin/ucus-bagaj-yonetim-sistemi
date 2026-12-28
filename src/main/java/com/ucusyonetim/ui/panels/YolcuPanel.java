@@ -4,6 +4,7 @@ import com.ucusyonetim.dao.KullaniciDAO;
 import com.ucusyonetim.dao.YolcuDAO;
 import com.ucusyonetim.model.Kullanici;
 import com.ucusyonetim.model.Yolcu;
+import com.ucusyonetim.ui.UiTema;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -53,17 +54,20 @@ public class YolcuPanel extends JPanel {
 
     public YolcuPanel() {
         setLayout(new BorderLayout(10, 10));
-        setBorder(new EmptyBorder(12, 12, 12, 12));
+        setBackground(UiTema.CANVAS_BG);
+        setBorder(new EmptyBorder(10, 6, 4, 6));
 
         // Form Paneli
         JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setBorder(BorderFactory.createTitledBorder("Yolcu Bilgileri"));
+        formPanel.setOpaque(false);
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(5, 6, 5, 6);
         gbc.fill = GridBagConstraints.HORIZONTAL;
 
+        UiTema.yerTutucu(txtTc, "11 haneli TC no");
+
         gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 0;
-        formPanel.add(new JLabel("TC Kimlik No (11 Hane):"), gbc);
+        formPanel.add(new JLabel("TC Kimlik No:"), gbc);
         gbc.gridx = 1; gbc.weightx = 0.25;
         formPanel.add(txtTc, gbc);
 
@@ -88,15 +92,18 @@ public class YolcuPanel extends JPanel {
         formPanel.add(txtEmail, gbc);
 
         gbc.gridx = 4; gbc.weightx = 0;
-        formPanel.add(new JLabel("Bağlı Kullanıcı:"), gbc);
+        formPanel.add(new JLabel("Bağlı Hesap:"), gbc);
         gbc.gridx = 5; gbc.weightx = 0.25;
         formPanel.add(cmbKullanici, gbc);
 
         // Buton Paneli
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        buttonPanel.setOpaque(false);
         JButton btnEkle = new JButton("Ekle");
+        UiTema.birincilButon(btnEkle);
         JButton btnGuncelle = new JButton("Güncelle");
         JButton btnSil = new JButton("Sil");
+        UiTema.tehlikeButon(btnSil);
         JButton btnTemizle = new JButton("Temizle");
         JButton btnYenile = new JButton("Yenile");
 
@@ -106,8 +113,9 @@ public class YolcuPanel extends JPanel {
         buttonPanel.add(btnTemizle);
         buttonPanel.add(btnYenile);
 
-        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
-        aramaPanel.add(new JLabel("Ara (TC / Ad Soyad / E-posta):"));
+        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
+        aramaPanel.setOpaque(false);
+        UiTema.yerTutucu(txtArama, "TC, ad soyad veya e-posta ara...");
         aramaPanel.add(txtArama);
         JButton btnAra = new JButton("Ara");
         JButton btnTumu = new JButton("Tümü");
@@ -115,11 +123,13 @@ public class YolcuPanel extends JPanel {
         aramaPanel.add(btnTumu);
 
         JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.setOpaque(false);
         toolbar.add(buttonPanel, BorderLayout.WEST);
         toolbar.add(aramaPanel, BorderLayout.EAST);
 
-        JPanel ustPanel = new JPanel(new BorderLayout(5, 5));
-        ustPanel.add(formPanel, BorderLayout.CENTER);
+        JPanel ustPanel = new JPanel(new BorderLayout(0, 8));
+        ustPanel.setOpaque(false);
+        ustPanel.add(UiTema.kartPanel("Yolcu Bilgileri", formPanel), BorderLayout.CENTER);
         ustPanel.add(toolbar, BorderLayout.SOUTH);
         add(ustPanel, BorderLayout.NORTH);
 
@@ -133,7 +143,7 @@ public class YolcuPanel extends JPanel {
         };
         table = new JTable(tableModel);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setRowHeight(26);
+        UiTema.tabloStil(table);
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 seciliSatiriFormaDoldur();
@@ -158,7 +168,7 @@ public class YolcuPanel extends JPanel {
         try {
             List<Kullanici> kullanicilar = kullaniciDAO.yolcuKullanicilariniGetir();
             cmbKullanici.removeAllItems();
-            cmbKullanici.addItem(new KullaniciSecenek(null, "-- Kullanıcı Bağlı Değil --"));
+            cmbKullanici.addItem(new KullaniciSecenek(null, "Hesap Bağlı Değil"));
             for (Kullanici k : kullanicilar) {
                 cmbKullanici.addItem(new KullaniciSecenek(k.getId(), k.getKullaniciAdi() + " (" + k.getAdSoyad() + ")"));
             }

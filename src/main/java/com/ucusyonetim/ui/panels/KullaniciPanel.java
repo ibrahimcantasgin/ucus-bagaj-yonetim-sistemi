@@ -2,6 +2,7 @@ package com.ucusyonetim.ui.panels;
 
 import com.ucusyonetim.dao.KullaniciDAO;
 import com.ucusyonetim.model.Kullanici;
+import com.ucusyonetim.ui.UiTema;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -38,12 +39,12 @@ public class KullaniciPanel extends JPanel {
         this.onUserChanged = onUserChanged;
 
         setLayout(new BorderLayout(10, 10));
-        setBorder(new EmptyBorder(12, 12, 12, 12));
+        setBackground(UiTema.CANVAS_BG);
+        setBorder(new EmptyBorder(10, 6, 4, 6));
 
         // Form Paneli
         JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setBorder(BorderFactory.createTitledBorder(
-                "Kullanıcı Bilgileri (3NF: Bağlı Yolcu Hesaplarının Ad-Soyad Bilgisi Yolcular Tablosundan Okunur)"));
+        formPanel.setOpaque(false);
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(5, 6, 5, 6);
         gbc.fill = GridBagConstraints.HORIZONTAL;
@@ -54,9 +55,10 @@ public class KullaniciPanel extends JPanel {
         formPanel.add(txtKullaniciAdi, gbc);
 
         gbc.gridx = 2; gbc.weightx = 0;
-        formPanel.add(new JLabel("Şifre (SHA-256):"), gbc);
+        formPanel.add(new JLabel("Şifre:"), gbc);
         gbc.gridx = 3; gbc.weightx = 0.25;
-        txtSifre.setToolTipText("Güncellemede şifreyi değiştirmek istemiyorsanız boş bırakabilirsiniz.");
+        UiTema.yerTutucu(txtSifre, "Değiştirmek için girin");
+        txtSifre.setToolTipText("Şifreler SHA-256 ile özetlenerek saklanır. Güncellemede boş bırakılabilir.");
         formPanel.add(txtSifre, gbc);
 
         gbc.gridx = 4; gbc.weightx = 0;
@@ -70,15 +72,18 @@ public class KullaniciPanel extends JPanel {
         formPanel.add(txtAdSoyad, gbc);
 
         gbc.gridx = 3; gbc.gridwidth = 3; gbc.weightx = 0.55;
-        lblBilgi.setForeground(new Color(80, 95, 115));
-        lblBilgi.setFont(lblBilgi.getFont().deriveFont(Font.ITALIC, 12f));
+        lblBilgi.setForeground(UiTema.TEXT_MUTED);
+        lblBilgi.setFont(lblBilgi.getFont().deriveFont(Font.PLAIN, 11.5f));
         formPanel.add(lblBilgi, gbc);
 
         // Buton Paneli
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        buttonPanel.setOpaque(false);
         JButton btnEkle = new JButton("Ekle");
+        UiTema.birincilButon(btnEkle);
         JButton btnGuncelle = new JButton("Güncelle");
         JButton btnSil = new JButton("Sil");
+        UiTema.tehlikeButon(btnSil);
         JButton btnTemizle = new JButton("Temizle");
         JButton btnYenile = new JButton("Yenile");
 
@@ -88,8 +93,9 @@ public class KullaniciPanel extends JPanel {
         buttonPanel.add(btnTemizle);
         buttonPanel.add(btnYenile);
 
-        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
-        aramaPanel.add(new JLabel("Ara (Kullanıcı Adı / Ad / Rol):"));
+        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
+        aramaPanel.setOpaque(false);
+        UiTema.yerTutucu(txtArama, "Kullanıcı adı, ad veya rol ara...");
         aramaPanel.add(txtArama);
         JButton btnAra = new JButton("Ara");
         JButton btnTumu = new JButton("Tümü");
@@ -97,11 +103,13 @@ public class KullaniciPanel extends JPanel {
         aramaPanel.add(btnTumu);
 
         JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.setOpaque(false);
         toolbar.add(buttonPanel, BorderLayout.WEST);
         toolbar.add(aramaPanel, BorderLayout.EAST);
 
-        JPanel ustPanel = new JPanel(new BorderLayout(5, 5));
-        ustPanel.add(formPanel, BorderLayout.CENTER);
+        JPanel ustPanel = new JPanel(new BorderLayout(0, 8));
+        ustPanel.setOpaque(false);
+        ustPanel.add(UiTema.kartPanel("Kullanıcı Bilgileri", formPanel), BorderLayout.CENTER);
         ustPanel.add(toolbar, BorderLayout.SOUTH);
         add(ustPanel, BorderLayout.NORTH);
 
@@ -115,7 +123,7 @@ public class KullaniciPanel extends JPanel {
         };
         table = new JTable(tableModel);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setRowHeight(26);
+        UiTema.tabloStil(table);
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 seciliSatiriFormaDoldur();
@@ -170,12 +178,12 @@ public class KullaniciPanel extends JPanel {
             try {
                 boolean bagliYolcu = k.isYolcu() && kullaniciDAO.yolcuProfiliBagliMi(k.getId());
                 if (bagliYolcu) {
-                    lblBilgi.setText("3NF: Ad-soyad Yolcular sekmesinden yönetilir. Şifreyi değiştirmek istemiyorsanız boş bırakın.");
+                    lblBilgi.setText("Ad-soyad Yolcular sekmesinden güncellenir. Şifre boş bırakılabilir.");
                 } else {
-                    lblBilgi.setText("Şifreler SHA-256 özetli saklanır; güncellemede değiştirmek istemiyorsanız boş bırakın.");
+                    lblBilgi.setText("Güncellemede şifreyi değiştirmek istemiyorsanız boş bırakın.");
                 }
             } catch (SQLException ignored) {
-                lblBilgi.setText("Şifreler SHA-256 özetli saklanır; güncellemede değiştirmek istemiyorsanız boş bırakın.");
+                lblBilgi.setText("Güncellemede şifreyi değiştirmek istemiyorsanız boş bırakın.");
             }
         }
     }

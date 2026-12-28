@@ -5,6 +5,7 @@ import com.ucusyonetim.dao.BagajDAO.KapasiteKontrolSonucu;
 import com.ucusyonetim.dao.BiletDAO;
 import com.ucusyonetim.model.Bagaj;
 import com.ucusyonetim.model.Bilet;
+import com.ucusyonetim.ui.UiTema;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -43,17 +44,18 @@ public class BagajPanel extends JPanel {
         this.onCargoChanged = onCargoChanged;
 
         setLayout(new BorderLayout(10, 10));
-        setBorder(new EmptyBorder(12, 12, 12, 12));
+        setBackground(UiTema.CANVAS_BG);
+        setBorder(new EmptyBorder(10, 6, 4, 6));
 
         // Form Paneli
         JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setBorder(BorderFactory.createTitledBorder("Bagaj Bilgileri"));
+        formPanel.setOpaque(false);
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(5, 6, 5, 6);
         gbc.fill = GridBagConstraints.HORIZONTAL;
 
         gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 0;
-        formPanel.add(new JLabel("Bilet (PNR / Uçuş / Yolcu):"), gbc);
+        formPanel.add(new JLabel("Bilet:"), gbc);
         gbc.gridx = 1; gbc.gridwidth = 3; gbc.weightx = 0.65;
         formPanel.add(cmbBilet, gbc);
 
@@ -61,12 +63,15 @@ public class BagajPanel extends JPanel {
         gbc.gridx = 4; gbc.weightx = 0;
         formPanel.add(new JLabel("Ağırlık (kg):"), gbc);
         gbc.gridx = 5; gbc.weightx = 0.2;
+        UiTema.yerTutucu(txtAgirlik, "Örn: 20");
         formPanel.add(txtAgirlik, gbc);
 
         gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0;
-        formPanel.add(new JLabel("Bagaj Etiket No:"), gbc);
+        formPanel.add(new JLabel("Etiket No:"), gbc);
         gbc.gridx = 1; gbc.weightx = 0.3;
         JPanel etiketPanel = new JPanel(new BorderLayout(4, 0));
+        etiketPanel.setOpaque(false);
+        UiTema.yerTutucu(txtEtiketNo, "BGJ-2026-...");
         etiketPanel.add(txtEtiketNo, BorderLayout.CENTER);
         JButton btnEtiketUret = new JButton("Üret");
         etiketPanel.add(btnEtiketUret, BorderLayout.EAST);
@@ -83,12 +88,15 @@ public class BagajPanel extends JPanel {
         formPanel.add(cmbDurum, gbc);
 
         // Buton Paneli
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        buttonPanel.setOpaque(false);
         JButton btnEkle = new JButton("Ekle");
+        UiTema.birincilButon(btnEkle);
         btnEkle.setToolTipText("Kayıt öncesi sp_agirlik_kapasite_kontrol ile kargo kapasitesi doğrulanır");
         JButton btnGuncelle = new JButton("Güncelle");
         btnGuncelle.setToolTipText("Güncelleme öncesi sp_agirlik_kapasite_kontrol ile kargo kapasitesi doğrulanır");
         JButton btnSil = new JButton("Sil");
+        UiTema.tehlikeButon(btnSil);
         JButton btnTemizle = new JButton("Temizle");
         JButton btnYenile = new JButton("Yenile");
 
@@ -98,8 +106,9 @@ public class BagajPanel extends JPanel {
         buttonPanel.add(btnTemizle);
         buttonPanel.add(btnYenile);
 
-        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
-        aramaPanel.add(new JLabel("Ara (Etiket / PNR / Uçuş / Yolcu):"));
+        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
+        aramaPanel.setOpaque(false);
+        UiTema.yerTutucu(txtArama, "Etiket, PNR, uçuş veya yolcu ara...");
         aramaPanel.add(txtArama);
         JButton btnAra = new JButton("Ara");
         JButton btnTumu = new JButton("Tümü");
@@ -107,17 +116,19 @@ public class BagajPanel extends JPanel {
         aramaPanel.add(btnTumu);
 
         JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.setOpaque(false);
         toolbar.add(buttonPanel, BorderLayout.WEST);
         toolbar.add(aramaPanel, BorderLayout.EAST);
 
-        JPanel ustPanel = new JPanel(new BorderLayout(5, 5));
-        ustPanel.add(formPanel, BorderLayout.CENTER);
+        JPanel ustPanel = new JPanel(new BorderLayout(0, 8));
+        ustPanel.setOpaque(false);
+        ustPanel.add(UiTema.kartPanel("Bagaj Bilgileri", formPanel), BorderLayout.CENTER);
         ustPanel.add(toolbar, BorderLayout.SOUTH);
         add(ustPanel, BorderLayout.NORTH);
 
         // Tablo
         tableModel = new DefaultTableModel(new String[]{
-                "ID", "Etiket No", "PNR Kodu", "Uçuş Kodu", "Yolcu", "Koltuk",
+                "ID", "Etiket No", "PNR", "Uçuş", "Yolcu", "Koltuk",
                 "Ağırlık (kg)", "Bagaj Tipi", "Durum"
         }, 0) {
             @Override
@@ -127,7 +138,7 @@ public class BagajPanel extends JPanel {
         };
         table = new JTable(tableModel);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setRowHeight(26);
+        UiTema.tabloStil(table);
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 seciliSatiriFormaDoldur();

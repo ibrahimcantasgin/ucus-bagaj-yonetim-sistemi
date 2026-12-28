@@ -6,6 +6,8 @@ import com.ucusyonetim.dao.YolcuDAO;
 import com.ucusyonetim.model.Bilet;
 import com.ucusyonetim.model.Ucus;
 import com.ucusyonetim.model.Yolcu;
+import com.ucusyonetim.ui.BiletOnayDialog;
+import com.ucusyonetim.ui.UiTema;
 
 import javax.swing.*;
 import javax.swing.border.CompoundBorder;
@@ -63,11 +65,12 @@ public class BiletPanel extends JPanel {
     public BiletPanel(Runnable onTicketChanged) {
         this.onTicketChanged = onTicketChanged;
         setLayout(new BorderLayout(10, 10));
-        setBorder(new EmptyBorder(12, 12, 12, 12));
+        setBackground(UiTema.CANVAS_BG);
+        setBorder(new EmptyBorder(10, 6, 4, 6));
 
         // 1) Sol: Bilet Form Paneli
         JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setBorder(BorderFactory.createTitledBorder("Bilet Bilgileri"));
+        formPanel.setOpaque(false);
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(5, 6, 5, 6);
         gbc.fill = GridBagConstraints.HORIZONTAL;
@@ -89,6 +92,8 @@ public class BiletPanel extends JPanel {
         formPanel.add(new JLabel("PNR Kodu:"), gbc);
         gbc.gridx = 1; gbc.weightx = 0.25;
         JPanel pnrPanel = new JPanel(new BorderLayout(4, 0));
+        pnrPanel.setOpaque(false);
+        UiTema.yerTutucu(txtPnr, "PNR...");
         pnrPanel.add(txtPnr, BorderLayout.CENTER);
         JButton btnPnrUret = new JButton("Üret");
         btnPnrUret.setToolTipText("Rastgele PNR kodu üret");
@@ -96,8 +101,9 @@ public class BiletPanel extends JPanel {
         formPanel.add(pnrPanel, gbc);
 
         gbc.gridx = 2; gbc.weightx = 0;
-        formPanel.add(new JLabel("Koltuk No:"), gbc);
+        formPanel.add(new JLabel("Koltuk:"), gbc);
         gbc.gridx = 3; gbc.weightx = 0.14;
+        UiTema.yerTutucu(txtKoltukNo, "12A");
         formPanel.add(txtKoltukNo, gbc);
 
         gbc.gridx = 4; gbc.weightx = 0;
@@ -116,14 +122,18 @@ public class BiletPanel extends JPanel {
         fiyatOzetKartiniOlustur();
 
         JPanel formVeFiyat = new JPanel(new BorderLayout(10, 0));
-        formVeFiyat.add(formPanel, BorderLayout.CENTER);
+        formVeFiyat.setOpaque(false);
+        formVeFiyat.add(UiTema.kartPanel("Bilet Bilgileri", formPanel), BorderLayout.CENTER);
         formVeFiyat.add(fiyatOzetKarti, BorderLayout.EAST);
 
         // 3) Buton ve Arama Çubuğu
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        buttonPanel.setOpaque(false);
         JButton btnEkle = new JButton("Ekle");
+        UiTema.birincilButon(btnEkle);
         JButton btnGuncelle = new JButton("Güncelle");
         JButton btnSil = new JButton("Sil");
+        UiTema.tehlikeButon(btnSil);
         JButton btnTemizle = new JButton("Temizle");
         JButton btnYenile = new JButton("Yenile");
 
@@ -133,8 +143,9 @@ public class BiletPanel extends JPanel {
         buttonPanel.add(btnTemizle);
         buttonPanel.add(btnYenile);
 
-        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
-        aramaPanel.add(new JLabel("Ara (PNR / Uçuş / Yolcu / TC):"));
+        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
+        aramaPanel.setOpaque(false);
+        UiTema.yerTutucu(txtArama, "PNR, uçuş, yolcu veya TC ara...");
         aramaPanel.add(txtArama);
         JButton btnAra = new JButton("Ara");
         JButton btnTumu = new JButton("Tümü");
@@ -142,18 +153,20 @@ public class BiletPanel extends JPanel {
         aramaPanel.add(btnTumu);
 
         JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.setOpaque(false);
         toolbar.add(buttonPanel, BorderLayout.WEST);
         toolbar.add(aramaPanel, BorderLayout.EAST);
 
-        JPanel ustPanel = new JPanel(new BorderLayout(6, 6));
+        JPanel ustPanel = new JPanel(new BorderLayout(0, 8));
+        ustPanel.setOpaque(false);
         ustPanel.add(formVeFiyat, BorderLayout.CENTER);
         ustPanel.add(toolbar, BorderLayout.SOUTH);
         add(ustPanel, BorderLayout.NORTH);
 
         // 4) Tablo
         tableModel = new DefaultTableModel(
-                new String[]{"ID", "PNR", "Uçuş", "Güzergah", "Kalkış Zamanı", "Varış Zamanı", "Uçuş Durumu", "Yolcu", "Koltuk",
-                        "Bagaj Aralığı", "Mevcut Bagaj", "Baz Fiyat", "İndirim", "Ek Bagaj", "Toplam", "Açıklama", "Bilet Durumu"}, 0) {
+                new String[]{"ID", "PNR", "Uçuş", "Güzergah", "Kalkış", "Varış", "Uçuş Durumu", "Yolcu", "Koltuk",
+                        "Bagaj Hakkı", "Mevcut Bagaj", "Baz Fiyat", "İndirim", "Ek Bagaj", "Toplam", "İndirim Nedeni", "Bilet Durumu"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -161,9 +174,9 @@ public class BiletPanel extends JPanel {
         };
         table = new JTable(tableModel);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setRowHeight(26);
+        UiTema.tabloStil(table);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-        int[] genislikler = {42, 85, 72, 92, 122, 122, 92, 130, 56, 108, 88, 82, 58, 82, 88, 260, 90};
+        int[] genislikler = {42, 85, 72, 92, 120, 120, 92, 130, 56, 115, 88, 82, 58, 82, 88, 250, 90};
         for (int i = 0; i < genislikler.length; i++) {
             table.getColumnModel().getColumn(i).setPreferredWidth(genislikler[i]);
         }
@@ -266,13 +279,13 @@ public class BiletPanel extends JPanel {
                         b.getId(), b.getPnrKodu(), b.getUcusKodu(), b.getGuzergah(),
                         kalkisStr, varisStr, b.getUcusDurumu(),
                         b.getYolcuAdSoyad(), b.getKoltukNo(),
-                        b.getBagajAraligiMetni(),
-                        b.getMevcutBagajToplamKg() + " kg",
+                        UiTema.beyanBagajMetni(b),
+                        UiTema.sayiFormatla(b.getMevcutBagajToplamKg()) + " kg",
                         paraFormatla(b.getBazFiyat()),
                         "%" + b.getIndirimOrani(),
                         "+" + paraFormatla(b.getEkBagajUcreti()),
                         paraFormatla(b.getOdenenFiyat()),
-                        b.getIndirimAciklamasi(),
+                        UiTema.kisaIndirimAciklamasi(b),
                         b.getBiletDurumu()
                 });
             }
@@ -319,19 +332,16 @@ public class BiletPanel extends JPanel {
         if (b == null) {
             return;
         }
+        Ucus seciliUcus = (Ucus) cmbUcus.getSelectedItem();
+        Yolcu seciliYolcu = (Yolcu) cmbYolcu.getSelectedItem();
         try {
             Bilet olusan = biletDAO.ekle(b);
             verileriYukle();
             formuTemizle();
             degisikligiBildir();
-            JOptionPane.showMessageDialog(this,
-                    "Bilet başarıyla oluşturuldu!\n\n" +
-                            "İzin Verilen Bagaj Aralığı: " + olusan.getBagajAraligiMetni() + "\n" +
-                            "Baz Fiyat: " + paraFormatla(olusan.getBazFiyat()) + "\n" +
-                            "Uygulanan İndirim: %" + olusan.getIndirimOrani() + "\n" +
-                            "Ek Bagaj Ücreti: +" + paraFormatla(olusan.getEkBagajUcreti()) + "\n" +
-                            "Ödenecek Toplam: " + paraFormatla(olusan.getOdenenFiyat()),
-                    "Bilet Oluşturuldu", JOptionPane.INFORMATION_MESSAGE);
+            Window owner = SwingUtilities.getWindowAncestor(this);
+            String yolcuAdi = (seciliYolcu != null) ? seciliYolcu.getAdSoyad() : olusan.getYolcuAdSoyad();
+            new BiletOnayDialog(owner, olusan, seciliUcus, yolcuAdi).setVisible(true);
         } catch (SQLException ex) {
             hataGoster("Bilet eklenemedi:\n" + ex.getMessage());
         }

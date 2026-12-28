@@ -858,19 +858,90 @@ BEGIN
 END;
 $$;
 
+DROP PROCEDURE IF EXISTS sp_ucus_tamamla(INT, BOOLEAN, INT, INT, NUMERIC, NUMERIC, TEXT);
+
 -- =============================================================================
--- STORED PROCEDURE 2: Uçuş Tamamlama ve Toplu Bagaj Teslim Prosedürü
--- Aktif/Planlı bir uçuşu atomik olarak TAMAMLANDI durumuna geçirir,
--- onaylı biletlere ait aktif bagajları TESLIM_EDILDI olarak işaretler ve
--- uçuşun yolcu, teslim edilen bagaj, toplam kargo ve toplam gelir özetini döndürür.
+-- STORED PROCEDURE 2: Uçuş Rötar Ekleme Prosedürü (Kontrol Görevlisi Yetkisi)
+-- Planlı veya aktif bir uçuşun kalkış ve varış zamanlarını belirtilen saat kadar
+-- atomik olarak ileri kaydırır. Tamamlanmış veya iptal uçuşlara rötar eklenemez.
 -- =============================================================================
-CREATE OR REPLACE PROCEDURE sp_ucus_tamamla(
+CREATE OR REPLACE PROCEDURE sp_ucus_rotar_ekle(
+    IN p_ucus_id INT,
+    IN p_rotar_saat NUMERIC,
+    INOUT p_basarili BOOLEAN DEFAULT FALSE,
+    INOUT p_yeni_kalkis TIMESTAMP DEFAULT NULL,
+    INOUT p_yeni_varis TIMESTAMP DEFAULT NULL,
+    INOUT p_mesaj TEXT DEFAULT ''
+)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_ucus_kodu VARCHAR(20);
+    v_durum VARCHAR(20);
+    v_kalkis TIMESTAMP;
+    v_varis TIMESTAMP;
+BEGIN
+    IF p_rotar_saat IS NULL OR p_rotar_saat <= 0 THEN
+        p_basarili := FALSE;
+        p_mesaj := 'HATA: Rötar süresi 0''dan büyük olmalıdır (örn: 1, 2 veya 1.5 saat).';
+        RETURN;
+    END IF;
+
+    IF p_rotar_saat > 48 THEN
+        p_basarili := FALSE;
+        p_mesaj := 'HATA: Tek seferde en fazla 48 saat rötar eklenebilir.';
+        RETURN;
+    END IF;
+
+    SELECT ucus_kodu, durum, kalkis_zamani, varis_zamani
+    INTO v_ucus_kodu, v_durum, v_kalkis, v_varis
+    FROM ucuslar
+    WHERE id = p_ucus_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        p_basarili := FALSE;
+        p_mesaj := 'HATA: Rötar eklenecek uçuş bulunamadı.';
+        RETURN;
+    END IF;
+
+    IF v_durum NOT IN ('PLANLANDI', 'AKTIF') THEN
+        p_basarili := FALSE;
+        p_yeni_kalkis := v_kalkis;
+        p_yeni_varis := v_varis;
+        p_mesaj := format('HATA: %s uçuşu %s durumunda olduğu için rötar eklenemez.', v_ucus_kodu, v_durum);
+        RETURN;
+    END IF;
+
+    p_yeni_kalkis := v_kalkis + (p_rotar_saat * INTERVAL '1 hour');
+    p_yeni_varis := v_varis + (p_rotar_saat * INTERVAL '1 hour');
+
+    UPDATE ucuslar
+    SET kalkis_zamani = p_yeni_kalkis,
+        varis_zamani = p_yeni_varis
+    WHERE id = p_ucus_id;
+
+    p_basarili := TRUE;
+    p_mesaj := format('%s uçuşuna +%s saat rötar eklendi. Yeni kalkış: %s, Yeni varış: %s',
+        v_ucus_kodu,
+        p_rotar_saat,
+        to_char(p_yeni_kalkis, 'YYYY-MM-DD HH24:MI'),
+        to_char(p_yeni_varis, 'YYYY-MM-DD HH24:MI'));
+END;
+$$;
+
+-- =============================================================================
+-- STORED PROCEDURE 3: İnmiş Uçuş Bagajlarını Toplu Teslim Etme Prosedürü
+-- (Bagaj Personeli Yetkisi)
+-- Yalnızca inmiş (TAMAMLANDI) uçuşlardaki onaylı biletlere ait teslim bekleyen
+-- (TESLIM_ALINDI / YUKLENDI) bagajları atomik olarak TESLIM_EDILDI yapar.
+-- =============================================================================
+CREATE OR REPLACE PROCEDURE sp_ucus_bagajlarini_teslim_et(
     IN p_ucus_id INT,
     INOUT p_basarili BOOLEAN DEFAULT FALSE,
     INOUT p_yolcu_sayisi INT DEFAULT 0,
     INOUT p_teslim_edilen_bagaj INT DEFAULT 0,
     INOUT p_toplam_kargo_kg NUMERIC DEFAULT 0,
-    INOUT p_toplam_gelir NUMERIC DEFAULT 0,
     INOUT p_mesaj TEXT DEFAULT ''
 )
 LANGUAGE plpgsql
@@ -888,35 +959,18 @@ BEGIN
 
     IF NOT FOUND THEN
         p_basarili := FALSE;
-        p_yolcu_sayisi := 0;
-        p_teslim_edilen_bagaj := 0;
-        p_toplam_kargo_kg := 0;
-        p_toplam_gelir := 0;
-        p_mesaj := 'HATA: Tamamlanacak uçuş bulunamadı.';
+        p_mesaj := 'HATA: Seçilen uçuş bulunamadı.';
         RETURN;
     END IF;
 
-    IF v_durum = 'TAMAMLANDI' THEN
+    IF v_durum <> 'TAMAMLANDI' THEN
         p_basarili := FALSE;
-        p_yolcu_sayisi := 0;
-        p_teslim_edilen_bagaj := 0;
         p_toplam_kargo_kg := v_mevcut_yuk;
-        p_toplam_gelir := 0;
-        p_mesaj := format('HATA: %s uçuşu zaten TAMAMLANDI durumundadır.', v_ucus_kodu);
+        p_mesaj := format('HATA: Toplu bagaj teslimi yalnızca inmiş (TAMAMLANDI) uçuşlar için yapılabilir. (%s şu an %s)',
+            v_ucus_kodu, v_durum);
         RETURN;
     END IF;
 
-    IF v_durum = 'IPTAL' THEN
-        p_basarili := FALSE;
-        p_yolcu_sayisi := 0;
-        p_teslim_edilen_bagaj := 0;
-        p_toplam_kargo_kg := v_mevcut_yuk;
-        p_toplam_gelir := 0;
-        p_mesaj := format('HATA: İptal edilmiş %s uçuşu tamamlanamaz.', v_ucus_kodu);
-        RETURN;
-    END IF;
-
-    -- Onaylı biletlere ait aktif bagajları TESLIM_EDILDI durumuna geçir
     UPDATE bagajlar bg
     SET durum = 'TESLIM_EDILDI'
     FROM biletler b
@@ -927,21 +981,22 @@ BEGIN
 
     GET DIAGNOSTICS p_teslim_edilen_bagaj = ROW_COUNT;
 
-    -- Uçuş durumunu TAMAMLANDI olarak güncelle
-    UPDATE ucuslar
-    SET durum = 'TAMAMLANDI'
-    WHERE id = p_ucus_id;
-
-    -- Özet operasyon istatistiklerini hesapla
-    SELECT COUNT(*), COALESCE(SUM(odenen_fiyat), 0)
-    INTO p_yolcu_sayisi, p_toplam_gelir
+    SELECT COUNT(*)
+    INTO p_yolcu_sayisi
     FROM biletler
     WHERE ucus_id = p_ucus_id AND bilet_durumu = 'ONAYLI';
 
     p_toplam_kargo_kg := v_mevcut_yuk;
+
+    IF p_teslim_edilen_bagaj = 0 THEN
+        p_basarili := FALSE;
+        p_mesaj := format('%s uçuşunda teslim bekleyen bagaj bulunmamaktadır (tümü teslim edilmiş).', v_ucus_kodu);
+        RETURN;
+    END IF;
+
     p_basarili := TRUE;
-    p_mesaj := format('%s uçuşu başarıyla tamamlandı. (%s yolcu, %s bagaj teslim edildi, %s kg kargo, toplam gelir: %s TL)',
-        v_ucus_kodu, p_yolcu_sayisi, p_teslim_edilen_bagaj, p_toplam_kargo_kg, p_toplam_gelir);
+    p_mesaj := format('%s uçuşuna ait %s bagaj başarıyla teslim edildi (%s yolcu, %s kg toplam kargo).',
+        v_ucus_kodu, p_teslim_edilen_bagaj, p_yolcu_sayisi, p_toplam_kargo_kg);
 END;
 $$;
 
@@ -962,9 +1017,19 @@ BEGIN
             v_aciklama := format('Yeni uçuş eklendi: %s (Fiyat: %s TL, Durum: %s)', NEW.ucus_kodu, NEW.bilet_fiyati, NEW.durum);
         ELSIF TG_OP = 'UPDATE' THEN
             v_kayit_id := NEW.id;
-            v_aciklama := format('Uçuş güncellendi: %s | Yolcu: %s->%s | Kargo: %s->%s kg | Durum: %s->%s',
-                NEW.ucus_kodu, OLD.mevcut_yolcu_sayisi, NEW.mevcut_yolcu_sayisi,
-                OLD.mevcut_kargo_yuku_kg, NEW.mevcut_kargo_yuku_kg, OLD.durum, NEW.durum);
+            IF OLD.kalkis_zamani IS DISTINCT FROM NEW.kalkis_zamani
+               OR OLD.varis_zamani IS DISTINCT FROM NEW.varis_zamani THEN
+                v_aciklama := format('Uçuş zamanı güncellendi/rötar: %s | Kalkış: %s -> %s | Varış: %s -> %s',
+                    NEW.ucus_kodu,
+                    to_char(OLD.kalkis_zamani, 'YYYY-MM-DD HH24:MI'),
+                    to_char(NEW.kalkis_zamani, 'YYYY-MM-DD HH24:MI'),
+                    to_char(OLD.varis_zamani, 'YYYY-MM-DD HH24:MI'),
+                    to_char(NEW.varis_zamani, 'YYYY-MM-DD HH24:MI'));
+            ELSE
+                v_aciklama := format('Uçuş güncellendi: %s | Yolcu: %s->%s | Kargo: %s->%s kg | Durum: %s->%s',
+                    NEW.ucus_kodu, OLD.mevcut_yolcu_sayisi, NEW.mevcut_yolcu_sayisi,
+                    OLD.mevcut_kargo_yuku_kg, NEW.mevcut_kargo_yuku_kg, OLD.durum, NEW.durum);
+            END IF;
         ELSIF TG_OP = 'DELETE' THEN
             v_kayit_id := OLD.id;
             v_aciklama := format('Uçuş silindi: %s (Son kargo yükü: %s kg)', OLD.ucus_kodu, OLD.mevcut_kargo_yuku_kg);

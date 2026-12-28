@@ -9,6 +9,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,23 +17,43 @@ import java.util.List;
 public class UcusDAO {
 
     /**
-     * sp_ucus_tamamla Stored Procedure dönüş modeli.
+     * sp_ucus_rotar_ekle Stored Procedure dönüş modeli (Kontrol Görevlisi yetkisi).
      */
-    public static class UcusTamamlamaSonucu {
+    public static class RotarSonucu {
+        private final boolean basarili;
+        private final Timestamp yeniKalkis;
+        private final Timestamp yeniVaris;
+        private final String mesaj;
+
+        public RotarSonucu(boolean basarili, Timestamp yeniKalkis, Timestamp yeniVaris, String mesaj) {
+            this.basarili = basarili;
+            this.yeniKalkis = yeniKalkis;
+            this.yeniVaris = yeniVaris;
+            this.mesaj = mesaj;
+        }
+
+        public boolean isBasarili() { return basarili; }
+        public Timestamp getYeniKalkis() { return yeniKalkis; }
+        public Timestamp getYeniVaris() { return yeniVaris; }
+        public String getMesaj() { return mesaj; }
+    }
+
+    /**
+     * sp_ucus_bagajlarini_teslim_et Stored Procedure dönüş modeli (Bagaj Personeli yetkisi).
+     */
+    public static class BagajTeslimSonucu {
         private final boolean basarili;
         private final int yolcuSayisi;
         private final int teslimEdilenBagaj;
         private final BigDecimal toplamKargoKg;
-        private final BigDecimal toplamGelir;
         private final String mesaj;
 
-        public UcusTamamlamaSonucu(boolean basarili, int yolcuSayisi, int teslimEdilenBagaj,
-                                   BigDecimal toplamKargoKg, BigDecimal toplamGelir, String mesaj) {
+        public BagajTeslimSonucu(boolean basarili, int yolcuSayisi, int teslimEdilenBagaj,
+                                 BigDecimal toplamKargoKg, String mesaj) {
             this.basarili = basarili;
             this.yolcuSayisi = yolcuSayisi;
             this.teslimEdilenBagaj = teslimEdilenBagaj;
             this.toplamKargoKg = toplamKargoKg;
-            this.toplamGelir = toplamGelir;
             this.mesaj = mesaj;
         }
 
@@ -40,7 +61,6 @@ public class UcusDAO {
         public int getYolcuSayisi() { return yolcuSayisi; }
         public int getTeslimEdilenBagaj() { return teslimEdilenBagaj; }
         public BigDecimal getToplamKargoKg() { return toplamKargoKg; }
-        public BigDecimal getToplamGelir() { return toplamGelir; }
         public String getMesaj() { return mesaj; }
     }
 
@@ -50,13 +70,31 @@ public class UcusDAO {
             "       u.bilet_fiyati, u.durum, " +
             "       a.kuyruk_no, a.model AS ucak_model, a.koltuk_kapasitesi, a.max_kargo_kapasitesi_kg, " +
             "       hk.iata_kodu AS kalkis_iata, hk.sehir AS kalkis_sehir, " +
-            "       hv.iata_kodu AS varis_iata, hv.sehir AS varis_sehir " +
+            "       hv.iata_kodu AS varis_iata, hv.sehir AS varis_sehir, " +
+            "       COALESCE((SELECT COUNT(*) FROM bagajlar bg " +
+            "                 INNER JOIN biletler b ON bg.bilet_id = b.id " +
+            "                 WHERE b.ucus_id = u.id AND b.bilet_durumu = 'ONAYLI' " +
+            "                   AND bg.durum IN ('TESLIM_ALINDI', 'YUKLENDI')), 0) AS teslim_bekleyen_bagaj " +
             "FROM ucuslar u " +
             "INNER JOIN ucaklar a ON u.ucak_id = a.id " +
             "INNER JOIN havalimanlari hk ON u.kalkis_havalimani_id = hk.id " +
             "INNER JOIN havalimanlari hv ON u.varis_havalimani_id = hv.id ";
 
+    /**
+     * Varış zamanı geçmiş olan PLANLANDI/AKTIF uçuşları otomatik olarak TAMAMLANDI yapar.
+     * Bagajlar otomatik teslim edilmez; Bagaj Personeli tarafından toplu teslim edilir.
+     */
+    public int gecmisUcuslariOtomatikTamamla() throws SQLException {
+        String sql = "UPDATE ucuslar SET durum = 'TAMAMLANDI' " +
+                "WHERE durum IN ('PLANLANDI', 'AKTIF') AND varis_zamani <= CURRENT_TIMESTAMP";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            return ps.executeUpdate();
+        }
+    }
+
     public List<Ucus> tumunuGetir() throws SQLException {
+        gecmisUcuslariOtomatikTamamla();
         List<Ucus> liste = new ArrayList<>();
         String sql = BASE_SELECT + "ORDER BY u.kalkis_zamani, u.id";
         try (Connection conn = DatabaseConnection.getConnection();
@@ -70,8 +108,26 @@ public class UcusDAO {
     }
 
     public List<Ucus> aktifVePlanlananlariGetir() throws SQLException {
+        gecmisUcuslariOtomatikTamamla();
         List<Ucus> liste = new ArrayList<>();
         String sql = BASE_SELECT + "WHERE u.durum IN ('PLANLANDI', 'AKTIF') ORDER BY u.kalkis_zamani";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                liste.add(mapRow(rs));
+            }
+        }
+        return liste;
+    }
+
+    /**
+     * Bagaj Personeli paneli için iptal edilmemiş tüm uçuşları (TAMAMLANDI + AKTIF + PLANLANDI) getirir.
+     */
+    public List<Ucus> iptalOlmayanlariGetir() throws SQLException {
+        gecmisUcuslariOtomatikTamamla();
+        List<Ucus> liste = new ArrayList<>();
+        String sql = BASE_SELECT + "WHERE u.durum <> 'IPTAL' ORDER BY u.kalkis_zamani, u.id";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
@@ -86,6 +142,7 @@ public class UcusDAO {
         if (aranan == null || aranan.trim().isEmpty()) {
             return tumunuGetir();
         }
+        gecmisUcuslariOtomatikTamamla();
         List<Ucus> liste = new ArrayList<>();
         String desen = "%" + aranan.trim() + "%";
         String sql = BASE_SELECT +
@@ -111,6 +168,7 @@ public class UcusDAO {
         if (aranan == null || aranan.trim().isEmpty()) {
             return aktifVePlanlananlariGetir();
         }
+        gecmisUcuslariOtomatikTamamla();
         List<Ucus> liste = new ArrayList<>();
         String desen = "%" + aranan.trim() + "%";
         String sql = BASE_SELECT +
@@ -191,12 +249,47 @@ public class UcusDAO {
     }
 
     /**
-     * PostgreSQL Stored Procedure (sp_ucus_tamamla) çağrısı.
-     * Uçuşu atomik olarak TAMAMLANDI yapar, aktif bagajları TESLIM_EDILDI durumuna geçirir
-     * ve yolcu/bagaj/kargo/gelir özetini döndürür.
+     * PostgreSQL Stored Procedure (sp_ucus_rotar_ekle) çağrısı (Kontrol Görevlisi yetkisi).
+     * Seçili aktif/planlı uçuşun kalkış ve varış zamanlarını belirtilen saat kadar ileri kaydırır.
      */
-    public UcusTamamlamaSonucu ucusTamamla(int ucusId) throws SQLException {
-        String callSql = "CALL sp_ucus_tamamla(?, ?, ?, ?, ?, ?, ?)";
+    public RotarSonucu rotarEkle(int ucusId, BigDecimal rotarSaat) throws SQLException {
+        gecmisUcuslariOtomatikTamamla();
+        String callSql = "CALL sp_ucus_rotar_ekle(?, ?, ?, ?, ?, ?)";
+        try (Connection conn = DatabaseConnection.getConnection();
+             CallableStatement cs = conn.prepareCall(callSql)) {
+            cs.setInt(1, ucusId);
+            cs.setBigDecimal(2, rotarSaat);
+
+            cs.setBoolean(3, false);
+            cs.registerOutParameter(3, Types.BOOLEAN);
+
+            cs.setNull(4, Types.TIMESTAMP);
+            cs.registerOutParameter(4, Types.TIMESTAMP);
+
+            cs.setNull(5, Types.TIMESTAMP);
+            cs.registerOutParameter(5, Types.TIMESTAMP);
+
+            cs.setString(6, "");
+            cs.registerOutParameter(6, Types.VARCHAR);
+
+            cs.execute();
+
+            return new RotarSonucu(
+                    cs.getBoolean(3),
+                    cs.getTimestamp(4),
+                    cs.getTimestamp(5),
+                    cs.getString(6)
+            );
+        }
+    }
+
+    /**
+     * PostgreSQL Stored Procedure (sp_ucus_bagajlarini_teslim_et) çağrısı (Bagaj Personeli yetkisi).
+     * Yalnızca inmiş (TAMAMLANDI) uçuşlardaki teslim bekleyen bagajları atomik olarak TESLIM_EDILDI yapar.
+     */
+    public BagajTeslimSonucu ucusBagajlariniTeslimEt(int ucusId) throws SQLException {
+        gecmisUcuslariOtomatikTamamla();
+        String callSql = "CALL sp_ucus_bagajlarini_teslim_et(?, ?, ?, ?, ?, ?)";
         try (Connection conn = DatabaseConnection.getConnection();
              CallableStatement cs = conn.prepareCall(callSql)) {
             cs.setInt(1, ucusId);
@@ -213,21 +306,17 @@ public class UcusDAO {
             cs.setBigDecimal(5, BigDecimal.ZERO);
             cs.registerOutParameter(5, Types.NUMERIC);
 
-            cs.setBigDecimal(6, BigDecimal.ZERO);
-            cs.registerOutParameter(6, Types.NUMERIC);
-
-            cs.setString(7, "");
-            cs.registerOutParameter(7, Types.VARCHAR);
+            cs.setString(6, "");
+            cs.registerOutParameter(6, Types.VARCHAR);
 
             cs.execute();
 
-            return new UcusTamamlamaSonucu(
+            return new BagajTeslimSonucu(
                     cs.getBoolean(2),
                     cs.getInt(3),
                     cs.getInt(4),
                     cs.getBigDecimal(5),
-                    cs.getBigDecimal(6),
-                    cs.getString(7)
+                    cs.getString(6)
             );
         }
     }
@@ -254,6 +343,7 @@ public class UcusDAO {
         u.setKalkisSehir(rs.getString("kalkis_sehir"));
         u.setVarisIata(rs.getString("varis_iata"));
         u.setVarisSehir(rs.getString("varis_sehir"));
+        u.setTeslimBekleyenBagajSayisi(rs.getInt("teslim_bekleyen_bagaj"));
         return u;
     }
 }

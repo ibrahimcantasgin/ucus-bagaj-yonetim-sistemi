@@ -2,6 +2,7 @@ package com.ucusyonetim.ui.panels;
 
 import com.ucusyonetim.dao.HavalimaniDAO;
 import com.ucusyonetim.model.Havalimani;
+import com.ucusyonetim.ui.UiTema;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -26,17 +27,22 @@ public class HavalimaniPanel extends JPanel {
 
     public HavalimaniPanel() {
         setLayout(new BorderLayout(10, 10));
-        setBorder(new EmptyBorder(12, 12, 12, 12));
+        setBackground(UiTema.CANVAS_BG);
+        setBorder(new EmptyBorder(10, 6, 4, 6));
 
         // Form Paneli
         JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setBorder(BorderFactory.createTitledBorder("Havalimanı Bilgileri"));
+        formPanel.setOpaque(false);
         GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(6, 6, 6, 6);
+        gbc.insets = new Insets(5, 6, 5, 6);
         gbc.fill = GridBagConstraints.HORIZONTAL;
 
+        UiTema.yerTutucu(txtIata, "IST");
+        UiTema.yerTutucu(txtAd, "Havalimanı adı");
+        UiTema.yerTutucu(txtSehir, "Şehir");
+
         gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 0;
-        formPanel.add(new JLabel("IATA Kodu (3 Harf):"), gbc);
+        formPanel.add(new JLabel("IATA Kodu:"), gbc);
         gbc.gridx = 1; gbc.weightx = 0.2;
         formPanel.add(txtIata, gbc);
 
@@ -51,10 +57,13 @@ public class HavalimaniPanel extends JPanel {
         formPanel.add(txtSehir, gbc);
 
         // Buton Paneli
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        buttonPanel.setOpaque(false);
         JButton btnEkle = new JButton("Ekle");
+        UiTema.birincilButon(btnEkle);
         JButton btnGuncelle = new JButton("Güncelle");
         JButton btnSil = new JButton("Sil");
+        UiTema.tehlikeButon(btnSil);
         JButton btnTemizle = new JButton("Temizle");
         JButton btnYenile = new JButton("Yenile");
 
@@ -64,8 +73,9 @@ public class HavalimaniPanel extends JPanel {
         buttonPanel.add(btnTemizle);
         buttonPanel.add(btnYenile);
 
-        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
-        aramaPanel.add(new JLabel("Ara (IATA / Ad / Şehir):"));
+        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
+        aramaPanel.setOpaque(false);
+        UiTema.yerTutucu(txtArama, "IATA, ad veya şehir ara...");
         aramaPanel.add(txtArama);
         JButton btnAra = new JButton("Ara");
         JButton btnTumu = new JButton("Tümü");
@@ -73,11 +83,13 @@ public class HavalimaniPanel extends JPanel {
         aramaPanel.add(btnTumu);
 
         JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.setOpaque(false);
         toolbar.add(buttonPanel, BorderLayout.WEST);
         toolbar.add(aramaPanel, BorderLayout.EAST);
 
-        JPanel ustPanel = new JPanel(new BorderLayout(5, 5));
-        ustPanel.add(formPanel, BorderLayout.CENTER);
+        JPanel ustPanel = new JPanel(new BorderLayout(0, 8));
+        ustPanel.setOpaque(false);
+        ustPanel.add(UiTema.kartPanel("Havalimanı Bilgileri", formPanel), BorderLayout.CENTER);
         ustPanel.add(toolbar, BorderLayout.SOUTH);
         add(ustPanel, BorderLayout.NORTH);
 
@@ -90,7 +102,7 @@ public class HavalimaniPanel extends JPanel {
         };
         table = new JTable(tableModel);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setRowHeight(26);
+        UiTema.tabloStil(table);
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 seciliSatiriFormaDoldur();

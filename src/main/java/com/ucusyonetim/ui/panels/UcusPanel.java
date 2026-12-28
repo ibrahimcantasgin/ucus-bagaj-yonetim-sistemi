@@ -3,10 +3,11 @@ package com.ucusyonetim.ui.panels;
 import com.ucusyonetim.dao.HavalimaniDAO;
 import com.ucusyonetim.dao.UcakDAO;
 import com.ucusyonetim.dao.UcusDAO;
-import com.ucusyonetim.dao.UcusDAO.UcusTamamlamaSonucu;
+import com.ucusyonetim.dao.UcusDAO.RotarSonucu;
 import com.ucusyonetim.model.Havalimani;
 import com.ucusyonetim.model.Ucak;
 import com.ucusyonetim.model.Ucus;
+import com.ucusyonetim.ui.UiTema;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -52,14 +53,19 @@ public class UcusPanel extends JPanel {
     public UcusPanel(Runnable onFlightChanged) {
         this.onFlightChanged = onFlightChanged;
         setLayout(new BorderLayout(10, 10));
-        setBorder(new EmptyBorder(12, 12, 12, 12));
+        setBackground(UiTema.CANVAS_BG);
+        setBorder(new EmptyBorder(10, 6, 4, 6));
 
         // Form Paneli
         JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setBorder(BorderFactory.createTitledBorder("Uçuş Bilgileri"));
+        formPanel.setOpaque(false);
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(5, 6, 5, 6);
         gbc.fill = GridBagConstraints.HORIZONTAL;
+
+        UiTema.yerTutucu(txtUcusKodu, "TK1981");
+        txtKalkisZamani.setToolTipText("Format: yyyy-AA-gg SS:dd (örn: 2026-12-29 14:30)");
+        txtVarisZamani.setToolTipText("Format: yyyy-AA-gg SS:dd (örn: 2026-12-29 18:15)");
 
         gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 0;
         formPanel.add(new JLabel("Uçuş Kodu:"), gbc);
@@ -77,23 +83,23 @@ public class UcusPanel extends JPanel {
         formPanel.add(cmbDurum, gbc);
 
         gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0;
-        formPanel.add(new JLabel("Kalkış Havalimanı:"), gbc);
+        formPanel.add(new JLabel("Kalkış:"), gbc);
         gbc.gridx = 1; gbc.gridwidth = 2; gbc.weightx = 0.4;
         formPanel.add(cmbKalkis, gbc);
 
         gbc.gridx = 3; gbc.gridwidth = 1; gbc.weightx = 0;
-        formPanel.add(new JLabel("Varış Havalimanı:"), gbc);
+        formPanel.add(new JLabel("Varış:"), gbc);
         gbc.gridx = 4; gbc.gridwidth = 2; gbc.weightx = 0.4;
         formPanel.add(cmbVaris, gbc);
 
         gbc.gridwidth = 1;
         gbc.gridx = 0; gbc.gridy = 2; gbc.weightx = 0;
-        formPanel.add(new JLabel("Kalkış (yyyy-AA-gg SS:dd):"), gbc);
+        formPanel.add(new JLabel("Kalkış Zamanı:"), gbc);
         gbc.gridx = 1; gbc.weightx = 0.25;
         formPanel.add(txtKalkisZamani, gbc);
 
         gbc.gridx = 2; gbc.weightx = 0;
-        formPanel.add(new JLabel("Varış (yyyy-AA-gg SS:dd):"), gbc);
+        formPanel.add(new JLabel("Varış Zamanı:"), gbc);
         gbc.gridx = 3; gbc.weightx = 0.25;
         formPanel.add(txtVarisZamani, gbc);
 
@@ -104,24 +110,28 @@ public class UcusPanel extends JPanel {
         formPanel.add(txtBiletFiyati, gbc);
 
         // Buton Paneli
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        buttonPanel.setOpaque(false);
         JButton btnEkle = new JButton("Ekle");
+        UiTema.birincilButon(btnEkle);
         JButton btnGuncelle = new JButton("Güncelle");
-        JButton btnTamamla = new JButton("Uçuşu Tamamla");
-        btnTamamla.setToolTipText("Seçili uçuşu sp_ucus_tamamla ile tamamlar ve aktif bagajları teslim edildi yapar");
+        JButton btnRotar = new JButton("Rötar Ekle");
+        btnRotar.setToolTipText("Seçili aktif veya planlı uçuşa saat bazlı rötar ekler (sp_ucus_rotar_ekle)");
         JButton btnSil = new JButton("Sil");
+        UiTema.tehlikeButon(btnSil);
         JButton btnTemizle = new JButton("Temizle");
         JButton btnYenile = new JButton("Yenile");
 
         buttonPanel.add(btnEkle);
         buttonPanel.add(btnGuncelle);
-        buttonPanel.add(btnTamamla);
+        buttonPanel.add(btnRotar);
         buttonPanel.add(btnSil);
         buttonPanel.add(btnTemizle);
         buttonPanel.add(btnYenile);
 
-        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
-        aramaPanel.add(new JLabel("Ara (Uçuş / Şehir / Uçak / Durum):"));
+        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
+        aramaPanel.setOpaque(false);
+        UiTema.yerTutucu(txtArama, "Uçuş, şehir, uçak veya durum ara...");
         aramaPanel.add(txtArama);
         JButton btnAra = new JButton("Ara");
         JButton btnTumu = new JButton("Tümü");
@@ -129,19 +139,21 @@ public class UcusPanel extends JPanel {
         aramaPanel.add(btnTumu);
 
         JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.setOpaque(false);
         toolbar.add(buttonPanel, BorderLayout.WEST);
         toolbar.add(aramaPanel, BorderLayout.EAST);
 
-        JPanel ustPanel = new JPanel(new BorderLayout(5, 5));
-        ustPanel.add(formPanel, BorderLayout.CENTER);
+        JPanel ustPanel = new JPanel(new BorderLayout(0, 8));
+        ustPanel.setOpaque(false);
+        ustPanel.add(UiTema.kartPanel("Uçuş Bilgileri", formPanel), BorderLayout.CENTER);
         ustPanel.add(toolbar, BorderLayout.SOUTH);
         add(ustPanel, BorderLayout.NORTH);
 
-        // Tablo (Yolcu kapasitesi, Kargo kapasitesi ve Baz Fiyat yan yana!)
+        // Tablo
         tableModel = new DefaultTableModel(new String[]{
-                "ID", "Uçuş Kodu", "Uçak", "Kalkış", "Varış",
-                "Kalkış Zamanı", "Varış Zamanı", "Yolcu (Mevcut / Kap.)",
-                "Kargo (Mevcut / Max kg)", "Baz Fiyat (TL)", "Durum"
+                "ID", "Uçuş", "Uçak", "Kalkış", "Varış",
+                "Kalkış Zamanı", "Varış Zamanı", "Yolcu",
+                "Kargo (kg)", "Baz Fiyat", "Durum"
         }, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -150,9 +162,9 @@ public class UcusPanel extends JPanel {
         };
         table = new JTable(tableModel);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setRowHeight(26);
+        UiTema.tabloStil(table);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-        int[] genislikler = {42, 80, 175, 130, 145, 122, 122, 115, 130, 90, 88};
+        int[] genislikler = {42, 76, 175, 128, 148, 122, 122, 85, 118, 86, 90};
         for (int i = 0; i < genislikler.length; i++) {
             table.getColumnModel().getColumn(i).setPreferredWidth(genislikler[i]);
         }
@@ -166,7 +178,7 @@ public class UcusPanel extends JPanel {
 
         btnEkle.addActionListener(e -> ekle());
         btnGuncelle.addActionListener(e -> guncelle());
-        btnTamamla.addActionListener(e -> ucusTamamla());
+        btnRotar.addActionListener(e -> rotarEkle());
         btnSil.addActionListener(e -> sil());
         btnTemizle.addActionListener(e -> formuTemizle());
         btnYenile.addActionListener(e -> verileriYukle());
@@ -211,8 +223,8 @@ public class UcusPanel extends JPanel {
                         u.getKalkisZamani().toLocalDateTime().format(ZAMAN_FORMATI),
                         u.getVarisZamani().toLocalDateTime().format(ZAMAN_FORMATI),
                         u.getMevcutYolcuSayisi() + " / " + u.getKoltukKapasitesi(),
-                        u.getMevcutKargoYukuKg() + " / " + u.getMaxKargoKapasitesiKg(),
-                        u.getBiletFiyati() + " TL",
+                        UiTema.sayiFormatla(u.getMevcutKargoYukuKg()) + " / " + UiTema.sayiFormatla(u.getMaxKargoKapasitesiKg()),
+                        UiTema.paraFormatla(u.getBiletFiyati()),
                         u.getDurum()
                 });
             }
@@ -292,25 +304,47 @@ public class UcusPanel extends JPanel {
         }
     }
 
-    private void ucusTamamla() {
+    private void rotarEkle() {
         if (seciliId == null) {
-            uyariGoster("Lütfen tamamlamak için tablodan bir uçuş seçin.");
+            uyariGoster("Lütfen rötar eklemek için tablodan bir uçuş seçin.");
             return;
         }
         int row = table.getSelectedRow();
-        String ucusKodu = (row >= 0 && row < ucusListesi.size())
-                ? ucusListesi.get(row).getUcusKodu() : ("#" + seciliId);
+        Ucus secili = (row >= 0 && row < ucusListesi.size()) ? ucusListesi.get(row) : null;
+        String ucusKodu = (secili != null) ? secili.getUcusKodu() : ("#" + seciliId);
 
-        int onay = JOptionPane.showConfirmDialog(this,
-                ucusKodu + " uçuşunu Stored Procedure (sp_ucus_tamamla) ile TAMAMLANDI durumuna geçirmek istiyor musunuz?\n" +
-                        "(Onaylı biletlere ait aktif bagajlar otomatik olarak TESLIM_EDILDI yapılacaktır.)",
-                "Uçuş Tamamlama Onayı", JOptionPane.YES_NO_OPTION);
-        if (onay != JOptionPane.YES_OPTION) {
+        if (secili != null && ("TAMAMLANDI".equals(secili.getDurum()) || "IPTAL".equals(secili.getDurum()))) {
+            uyariGoster(ucusKodu + " uçuşu " + secili.getDurum() + " durumunda olduğu için rötar eklenemez.");
+            return;
+        }
+
+        String giris = (String) JOptionPane.showInputDialog(
+                this,
+                ucusKodu + " uçuşu kaç saat rötarlı kalkacak?\n(Örnek: 1, 2 veya 1.5)",
+                "Uçuşa Rötar Ekle",
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                null,
+                "2"
+        );
+        if (giris == null) {
+            return;
+        }
+
+        java.math.BigDecimal rotarSaat;
+        try {
+            rotarSaat = new java.math.BigDecimal(giris.trim().replace(',', '.'));
+            if (rotarSaat.compareTo(java.math.BigDecimal.ZERO) <= 0 || rotarSaat.compareTo(new java.math.BigDecimal("48")) > 0) {
+                uyariGoster("Rötar süresi 0'dan büyük ve en fazla 48 saat olmalıdır.");
+                return;
+            }
+        } catch (NumberFormatException ex) {
+            uyariGoster("Lütfen geçerli bir saat değeri girin (örn: 1, 2 veya 1.5).");
             return;
         }
 
         try {
-            UcusTamamlamaSonucu s = ucusDAO.ucusTamamla(seciliId);
+            RotarSonucu s = ucusDAO.rotarEkle(seciliId, rotarSaat);
             if (!s.isBasarili()) {
                 uyariGoster(s.getMesaj());
                 return;
@@ -319,14 +353,10 @@ public class UcusPanel extends JPanel {
             formuTemizle();
             degisikligiBildir();
             JOptionPane.showMessageDialog(this,
-                    s.getMesaj() + "\n\n" +
-                            "Onaylı Yolcu Sayısı: " + s.getYolcuSayisi() + "\n" +
-                            "Teslim Edilen Bagaj Sayısı: " + s.getTeslimEdilenBagaj() + "\n" +
-                            "Toplam Kargo Yükü: " + s.getToplamKargoKg() + " kg\n" +
-                            "Toplam Bilet Geliri: " + s.getToplamGelir() + " TL",
-                    "Uçuş Tamamlandı (Stored Procedure)", JOptionPane.INFORMATION_MESSAGE);
+                    s.getMesaj(),
+                    "Rötar Uygulandı", JOptionPane.INFORMATION_MESSAGE);
         } catch (SQLException ex) {
-            hataGoster("Uçuş tamamlanamadı:\n" + ex.getMessage());
+            hataGoster("Rötar eklenemedi:\n" + ex.getMessage());
         }
     }
 

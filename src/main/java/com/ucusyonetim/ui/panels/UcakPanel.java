@@ -2,6 +2,7 @@ package com.ucusyonetim.ui.panels;
 
 import com.ucusyonetim.dao.UcakDAO;
 import com.ucusyonetim.model.Ucak;
+import com.ucusyonetim.ui.UiTema;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -28,14 +29,18 @@ public class UcakPanel extends JPanel {
 
     public UcakPanel() {
         setLayout(new BorderLayout(10, 10));
-        setBorder(new EmptyBorder(12, 12, 12, 12));
+        setBackground(UiTema.CANVAS_BG);
+        setBorder(new EmptyBorder(10, 6, 4, 6));
 
         // Form Paneli
         JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setBorder(BorderFactory.createTitledBorder("Uçak Bilgileri"));
+        formPanel.setOpaque(false);
         GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(6, 6, 6, 6);
+        gbc.insets = new Insets(5, 6, 5, 6);
         gbc.fill = GridBagConstraints.HORIZONTAL;
+
+        UiTema.yerTutucu(txtKuyrukNo, "TC-JRA");
+        UiTema.yerTutucu(txtModel, "Boeing 737-800");
 
         gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 0;
         formPanel.add(new JLabel("Kuyruk No:"), gbc);
@@ -53,15 +58,18 @@ public class UcakPanel extends JPanel {
         formPanel.add(txtKoltuk, gbc);
 
         gbc.gridx = 2; gbc.weightx = 0;
-        formPanel.add(new JLabel("Max Kargo Kapasitesi (kg):"), gbc);
+        formPanel.add(new JLabel("Kargo Kapasitesi (kg):"), gbc);
         gbc.gridx = 3; gbc.weightx = 0.35;
         formPanel.add(txtMaxKargo, gbc);
 
         // Buton Paneli
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        buttonPanel.setOpaque(false);
         JButton btnEkle = new JButton("Ekle");
+        UiTema.birincilButon(btnEkle);
         JButton btnGuncelle = new JButton("Güncelle");
         JButton btnSil = new JButton("Sil");
+        UiTema.tehlikeButon(btnSil);
         JButton btnTemizle = new JButton("Temizle");
         JButton btnYenile = new JButton("Yenile");
 
@@ -71,8 +79,9 @@ public class UcakPanel extends JPanel {
         buttonPanel.add(btnTemizle);
         buttonPanel.add(btnYenile);
 
-        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
-        aramaPanel.add(new JLabel("Ara (Kuyruk / Model):"));
+        JPanel aramaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
+        aramaPanel.setOpaque(false);
+        UiTema.yerTutucu(txtArama, "Kuyruk no veya model ara...");
         aramaPanel.add(txtArama);
         JButton btnAra = new JButton("Ara");
         JButton btnTumu = new JButton("Tümü");
@@ -80,17 +89,19 @@ public class UcakPanel extends JPanel {
         aramaPanel.add(btnTumu);
 
         JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.setOpaque(false);
         toolbar.add(buttonPanel, BorderLayout.WEST);
         toolbar.add(aramaPanel, BorderLayout.EAST);
 
-        JPanel ustPanel = new JPanel(new BorderLayout(5, 5));
-        ustPanel.add(formPanel, BorderLayout.CENTER);
+        JPanel ustPanel = new JPanel(new BorderLayout(0, 8));
+        ustPanel.setOpaque(false);
+        ustPanel.add(UiTema.kartPanel("Uçak Bilgileri", formPanel), BorderLayout.CENTER);
         ustPanel.add(toolbar, BorderLayout.SOUTH);
         add(ustPanel, BorderLayout.NORTH);
 
         // Tablo
         tableModel = new DefaultTableModel(
-                new String[]{"ID", "Kuyruk No", "Model", "Koltuk Kapasitesi", "Max Kargo Kapasitesi (kg)"}, 0) {
+                new String[]{"ID", "Kuyruk No", "Model", "Koltuk Kapasitesi", "Kargo Kapasitesi (kg)"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -98,7 +109,7 @@ public class UcakPanel extends JPanel {
         };
         table = new JTable(tableModel);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setRowHeight(26);
+        UiTema.tabloStil(table);
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 seciliSatiriFormaDoldur();
