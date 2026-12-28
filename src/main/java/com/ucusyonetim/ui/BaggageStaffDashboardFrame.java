@@ -59,7 +59,7 @@ public class BaggageStaffDashboardFrame extends JFrame {
     private JTable ucusKargoTable;
     private List<Ucus> aktifUcuslar = new ArrayList<>();
     private final JTextField txtSpAgirlik = new JTextField(8);
-    private final JLabel lblSpSonuc = new JLabel("Kapasite kontrolü (sp_agirlik_kapasite_kontrol) için tablodan uçuş seçin.");
+    private final JLabel lblSpSonuc = new JLabel("Kapasite kontrolü için tablodan bir uçuş seçin.");
 
     public BaggageStaffDashboardFrame(Kullanici kullanici) {
         setTitle("Uluslararası Uçuş Operasyon ve Bagaj Yönetim Sistemi — Bagaj Personeli Paneli");
@@ -94,7 +94,7 @@ public class BaggageStaffDashboardFrame extends JFrame {
         JTabbedPane tabbedPane = new JTabbedPane();
         tabbedPane.addTab("Bagaj Operasyonu & Durum Akışı", bagajOperasyonSekmesiOlustur());
         tabbedPane.addTab("PNR / Etiket Bagaj Takip", bagajTakipSekmesiOlustur());
-        tabbedPane.addTab("Uçuş Kargo Durumu (SP Kontrol)", ucusKargoSekmesiOlustur());
+        tabbedPane.addTab("Uçuş Kargo Durumu", ucusKargoSekmesiOlustur());
 
         tabbedPane.addChangeListener(e -> tumVerileriYukle());
 
@@ -114,8 +114,7 @@ public class BaggageStaffDashboardFrame extends JFrame {
         panel.setBorder(new EmptyBorder(12, 12, 12, 12));
 
         JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setBorder(BorderFactory.createTitledBorder(
-                "Bagaj Kabul ve Tartım (Stored Procedure Kapasite & Trigger Beyan Aralığı Korumalı)"));
+        formPanel.setBorder(BorderFactory.createTitledBorder("Bagaj Kabul ve Tartım"));
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(5, 6, 5, 6);
         gbc.fill = GridBagConstraints.HORIZONTAL;
@@ -290,13 +289,14 @@ public class BaggageStaffDashboardFrame extends JFrame {
         panel.setBorder(new EmptyBorder(12, 12, 12, 12));
 
         JPanel spPanel = new JPanel(new BorderLayout(6, 6));
-        spPanel.setBorder(BorderFactory.createTitledBorder("Uçuş Kargo Kapasite Testi (CALL sp_agirlik_kapasite_kontrol)"));
+        spPanel.setBorder(BorderFactory.createTitledBorder("Uçuş Kargo Kapasite Kontrolü"));
 
         JPanel kontrolSatir = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
-        kontrolSatir.add(new JLabel("Test Bagaj Ağırlığı (kg):"));
+        kontrolSatir.add(new JLabel("Eklenecek Ağırlık (kg):"));
         txtSpAgirlik.setText("30");
         kontrolSatir.add(txtSpAgirlik);
-        JButton btnSpKontrol = new JButton("Seçili Uçuşta Kapasite Kontrol Et (SP)");
+        JButton btnSpKontrol = new JButton("Kapasiteyi Kontrol Et");
+        btnSpKontrol.setToolTipText("PostgreSQL sp_agirlik_kapasite_kontrol saklı yordamını çağırır");
         JButton btnYenile = new JButton("Uçuşları Yenile");
         kontrolSatir.add(btnSpKontrol);
         kontrolSatir.add(btnYenile);

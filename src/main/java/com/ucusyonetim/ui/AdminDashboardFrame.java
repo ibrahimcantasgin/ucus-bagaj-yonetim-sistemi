@@ -79,7 +79,7 @@ public class AdminDashboardFrame extends JFrame {
         tabbedPane.addTab("Yolcular", yolcuPanel);
         tabbedPane.addTab("Biletler", biletPanel);
         tabbedPane.addTab("Bagajlar", bagajPanel);
-        tabbedPane.addTab("Kapasite & Fiyat Testi (SP & Function)", kapasiteKontrolPanel);
+        tabbedPane.addTab("Kapasite & Fiyat Kontrolü", kapasiteKontrolPanel);
         tabbedPane.addTab("Raporlar ve Sorgular", raporPanel);
 
         tabbedPane.addChangeListener(e -> {

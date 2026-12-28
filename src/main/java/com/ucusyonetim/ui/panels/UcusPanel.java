@@ -56,7 +56,7 @@ public class UcusPanel extends JPanel {
 
         // Form Paneli
         JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setBorder(BorderFactory.createTitledBorder("Uçuş Bilgileri (Anlık Kargo Yükü Trigger ile Otomatik Güncellenir)"));
+        formPanel.setBorder(BorderFactory.createTitledBorder("Uçuş Bilgileri"));
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(5, 6, 5, 6);
         gbc.fill = GridBagConstraints.HORIZONTAL;
@@ -107,7 +107,8 @@ public class UcusPanel extends JPanel {
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
         JButton btnEkle = new JButton("Ekle");
         JButton btnGuncelle = new JButton("Güncelle");
-        JButton btnTamamla = new JButton("Uçuşu Tamamla (SP)");
+        JButton btnTamamla = new JButton("Uçuşu Tamamla");
+        btnTamamla.setToolTipText("Seçili uçuşu sp_ucus_tamamla ile tamamlar ve aktif bagajları teslim edildi yapar");
         JButton btnSil = new JButton("Sil");
         JButton btnTemizle = new JButton("Temizle");
         JButton btnYenile = new JButton("Yenile");

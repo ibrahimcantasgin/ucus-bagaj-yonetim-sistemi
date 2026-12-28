@@ -8,13 +8,21 @@ import com.ucusyonetim.model.Ucus;
 import com.ucusyonetim.model.Yolcu;
 
 import javax.swing.*;
+import javax.swing.border.CompoundBorder;
 import javax.swing.border.EmptyBorder;
+import javax.swing.border.LineBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 
 public class BiletPanel extends JPanel {
@@ -35,8 +43,15 @@ public class BiletPanel extends JPanel {
     private final JTextField txtKoltukNo = new JTextField(8);
     private final JTextField txtBeyanBagaj = new JTextField(8);
     private final JComboBox<String> cmbDurum = new JComboBox<>(new String[]{"ONAYLI", "IPTAL"});
-    private final JLabel lblFiyatOnizleme = new JLabel("Dinamik Fiyat (Function): Uçuş seçiniz...");
     private final JTextField txtArama = new JTextField(16);
+
+    // Anlık Fiyat Özeti Kartı Bileşenleri
+    private final JPanel fiyatOzetKarti = new JPanel(new BorderLayout(10, 4));
+    private final JLabel lblBazFiyatDeger = new JLabel("-");
+    private final JLabel lblIndirimDeger = new JLabel("-");
+    private final JLabel lblEkBagajDeger = new JLabel("-");
+    private final JLabel lblToplamDeger = new JLabel("-");
+    private final JLabel lblFiyatNot = new JLabel("Fiyat özeti için uçuş ve bagaj ağırlığı seçiniz.");
 
     private List<Bilet> biletListesi = new ArrayList<>();
     private Integer seciliId = null;
@@ -50,14 +65,27 @@ public class BiletPanel extends JPanel {
         setLayout(new BorderLayout(10, 10));
         setBorder(new EmptyBorder(12, 12, 12, 12));
 
-        // Form Paneli
+        // 1) Sol: Bilet Form Paneli
         JPanel formPanel = new JPanel(new GridBagLayout());
         formPanel.setBorder(BorderFactory.createTitledBorder("Bilet Bilgileri"));
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(5, 6, 5, 6);
         gbc.fill = GridBagConstraints.HORIZONTAL;
 
+        // Satır 0: Uçuş ve Yolcu
         gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 0;
+        formPanel.add(new JLabel("Uçuş:"), gbc);
+        gbc.gridx = 1; gbc.gridwidth = 3; gbc.weightx = 0.55;
+        formPanel.add(cmbUcus, gbc);
+
+        gbc.gridx = 4; gbc.gridwidth = 1; gbc.weightx = 0;
+        formPanel.add(new JLabel("Yolcu:"), gbc);
+        gbc.gridx = 5; gbc.gridwidth = 3; gbc.weightx = 0.45;
+        formPanel.add(cmbYolcu, gbc);
+
+        // Satır 1: PNR, Koltuk, Bagaj Beyanı, Durum
+        gbc.gridwidth = 1;
+        gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0;
         formPanel.add(new JLabel("PNR Kodu:"), gbc);
         gbc.gridx = 1; gbc.weightx = 0.25;
         JPanel pnrPanel = new JPanel(new BorderLayout(4, 0));
@@ -69,36 +97,29 @@ public class BiletPanel extends JPanel {
 
         gbc.gridx = 2; gbc.weightx = 0;
         formPanel.add(new JLabel("Koltuk No:"), gbc);
-        gbc.gridx = 3; gbc.weightx = 0.12;
+        gbc.gridx = 3; gbc.weightx = 0.14;
         formPanel.add(txtKoltukNo, gbc);
 
         gbc.gridx = 4; gbc.weightx = 0;
-        formPanel.add(new JLabel("Beyan Bagaj (<=100 kg):"), gbc);
-        gbc.gridx = 5; gbc.weightx = 0.12;
+        formPanel.add(new JLabel("Bagaj Beyanı (kg):"), gbc);
+        gbc.gridx = 5; gbc.weightx = 0.14;
         txtBeyanBagaj.setText("40");
+        txtBeyanBagaj.setToolTipText("En fazla 100 kg. 40 kg'a kadar ücretsiz; 40-60: +2.000 TL, 60-80: +4.000 TL, 80-100: +6.000 TL");
         formPanel.add(txtBeyanBagaj, gbc);
 
         gbc.gridx = 6; gbc.weightx = 0;
         formPanel.add(new JLabel("Durum:"), gbc);
-        gbc.gridx = 7; gbc.weightx = 0.15;
+        gbc.gridx = 7; gbc.weightx = 0.16;
         formPanel.add(cmbDurum, gbc);
 
-        gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0;
-        formPanel.add(new JLabel("Uçuş:"), gbc);
-        gbc.gridx = 1; gbc.gridwidth = 3; gbc.weightx = 0.5;
-        formPanel.add(cmbUcus, gbc);
+        // 2) Sağ: Temiz Anlık Fiyat Özeti Kartı
+        fiyatOzetKartiniOlustur();
 
-        gbc.gridx = 4; gbc.gridwidth = 1; gbc.weightx = 0;
-        formPanel.add(new JLabel("Yolcu:"), gbc);
-        gbc.gridx = 5; gbc.gridwidth = 3; gbc.weightx = 0.45;
-        formPanel.add(cmbYolcu, gbc);
+        JPanel formVeFiyat = new JPanel(new BorderLayout(10, 0));
+        formVeFiyat.add(formPanel, BorderLayout.CENTER);
+        formVeFiyat.add(fiyatOzetKarti, BorderLayout.EAST);
 
-        gbc.gridx = 0; gbc.gridy = 2; gbc.gridwidth = 8; gbc.weightx = 1.0;
-        lblFiyatOnizleme.setFont(lblFiyatOnizleme.getFont().deriveFont(Font.BOLD, 12f));
-        lblFiyatOnizleme.setForeground(new Color(0, 102, 51));
-        formPanel.add(lblFiyatOnizleme, gbc);
-
-        // Buton Paneli
+        // 3) Buton ve Arama Çubuğu
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
         JButton btnEkle = new JButton("Ekle");
         JButton btnGuncelle = new JButton("Güncelle");
@@ -124,15 +145,15 @@ public class BiletPanel extends JPanel {
         toolbar.add(buttonPanel, BorderLayout.WEST);
         toolbar.add(aramaPanel, BorderLayout.EAST);
 
-        JPanel ustPanel = new JPanel(new BorderLayout(5, 5));
-        ustPanel.add(formPanel, BorderLayout.CENTER);
+        JPanel ustPanel = new JPanel(new BorderLayout(6, 6));
+        ustPanel.add(formVeFiyat, BorderLayout.CENTER);
         ustPanel.add(toolbar, BorderLayout.SOUTH);
         add(ustPanel, BorderLayout.NORTH);
 
-        // Tablo
+        // 4) Tablo
         tableModel = new DefaultTableModel(
                 new String[]{"ID", "PNR", "Uçuş", "Güzergah", "Kalkış Zamanı", "Varış Zamanı", "Uçuş Durumu", "Yolcu", "Koltuk",
-                        "Beyan Aralığı (kg)", "Bagaj Toplam", "Baz Fiyat", "İndirim", "Ek Bagaj", "Ödenen", "Açıklama", "Bilet Durumu"}, 0) {
+                        "Bagaj Aralığı", "Mevcut Bagaj", "Baz Fiyat", "İndirim", "Ek Bagaj", "Toplam", "Açıklama", "Bilet Durumu"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -142,7 +163,7 @@ public class BiletPanel extends JPanel {
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setRowHeight(26);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-        int[] genislikler = {42, 85, 72, 92, 122, 122, 95, 130, 58, 118, 92, 85, 60, 85, 90, 290, 92};
+        int[] genislikler = {42, 85, 72, 92, 122, 122, 92, 130, 56, 108, 88, 82, 58, 82, 88, 260, 90};
         for (int i = 0; i < genislikler.length; i++) {
             table.getColumnModel().getColumn(i).setPreferredWidth(genislikler[i]);
         }
@@ -157,6 +178,11 @@ public class BiletPanel extends JPanel {
         btnPnrUret.addActionListener(e -> txtPnr.setText(rastgelePnrUret()));
         cmbUcus.addActionListener(e -> fiyatOnizlemeGuncelle());
         txtBeyanBagaj.addActionListener(e -> fiyatOnizlemeGuncelle());
+        txtBeyanBagaj.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { fiyatOnizlemeGuncelle(); }
+            @Override public void removeUpdate(DocumentEvent e) { fiyatOnizlemeGuncelle(); }
+            @Override public void changedUpdate(DocumentEvent e) { fiyatOnizlemeGuncelle(); }
+        });
         btnEkle.addActionListener(e -> ekle());
         btnGuncelle.addActionListener(e -> guncelle());
         btnSil.addActionListener(e -> sil());
@@ -167,6 +193,52 @@ public class BiletPanel extends JPanel {
         btnTumu.addActionListener(e -> { txtArama.setText(""); verileriYukle(); });
 
         verileriYukle();
+    }
+
+    private void fiyatOzetKartiniOlustur() {
+        fiyatOzetKarti.setPreferredSize(new Dimension(335, 108));
+        fiyatOzetKarti.setBackground(new Color(242, 248, 245));
+        fiyatOzetKarti.setBorder(new CompoundBorder(
+                new LineBorder(new Color(185, 218, 200), 1, true),
+                new EmptyBorder(8, 12, 8, 12)
+        ));
+        fiyatOzetKarti.setToolTipText("PostgreSQL fn_bilet_fiyat_hesapla fonksiyonu ile anlık hesaplanır");
+
+        JLabel lblKartBaslik = new JLabel("Anlık Fiyat Özeti");
+        lblKartBaslik.setFont(lblKartBaslik.getFont().deriveFont(Font.BOLD, 12f));
+        lblKartBaslik.setForeground(new Color(30, 64, 55));
+
+        JPanel degerIzgara = new JPanel(new GridLayout(2, 2, 12, 4));
+        degerIzgara.setOpaque(false);
+
+        lblBazFiyatDeger.setFont(lblBazFiyatDeger.getFont().deriveFont(Font.PLAIN, 12f));
+        lblIndirimDeger.setFont(lblIndirimDeger.getFont().deriveFont(Font.BOLD, 12f));
+        lblEkBagajDeger.setFont(lblEkBagajDeger.getFont().deriveFont(Font.PLAIN, 12f));
+        lblToplamDeger.setFont(lblToplamDeger.getFont().deriveFont(Font.BOLD, 13.5f));
+        lblToplamDeger.setForeground(new Color(0, 115, 55));
+
+        degerIzgara.add(etiketliSatir("Baz Fiyat:", lblBazFiyatDeger));
+        degerIzgara.add(etiketliSatir("İndirim:", lblIndirimDeger));
+        degerIzgara.add(etiketliSatir("Ek Bagaj:", lblEkBagajDeger));
+        degerIzgara.add(etiketliSatir("Toplam:", lblToplamDeger));
+
+        lblFiyatNot.setFont(lblFiyatNot.getFont().deriveFont(Font.PLAIN, 11f));
+        lblFiyatNot.setForeground(new Color(75, 95, 90));
+
+        fiyatOzetKarti.add(lblKartBaslik, BorderLayout.NORTH);
+        fiyatOzetKarti.add(degerIzgara, BorderLayout.CENTER);
+        fiyatOzetKarti.add(lblFiyatNot, BorderLayout.SOUTH);
+    }
+
+    private JPanel etiketliSatir(String baslik, JLabel degerLabel) {
+        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        p.setOpaque(false);
+        JLabel l = new JLabel(baslik);
+        l.setFont(l.getFont().deriveFont(Font.PLAIN, 11.5f));
+        l.setForeground(new Color(90, 105, 100));
+        p.add(l);
+        p.add(degerLabel);
+        return p;
     }
 
     public void verileriYukle() {
@@ -196,10 +268,10 @@ public class BiletPanel extends JPanel {
                         b.getYolcuAdSoyad(), b.getKoltukNo(),
                         b.getBagajAraligiMetni(),
                         b.getMevcutBagajToplamKg() + " kg",
-                        b.getBazFiyat() + " TL",
+                        paraFormatla(b.getBazFiyat()),
                         "%" + b.getIndirimOrani(),
-                        "+" + b.getEkBagajUcreti() + " TL",
-                        b.getOdenenFiyat() + " TL",
+                        "+" + paraFormatla(b.getEkBagajUcreti()),
+                        paraFormatla(b.getOdenenFiyat()),
                         b.getIndirimAciklamasi(),
                         b.getBiletDurumu()
                 });
@@ -253,13 +325,12 @@ public class BiletPanel extends JPanel {
             formuTemizle();
             degisikligiBildir();
             JOptionPane.showMessageDialog(this,
-                    "Bilet başarıyla eklendi!\n" +
-                            "Beyan Bagaj Aralığı (Kabin + Kabin Altı): " + olusan.getBagajAraligiMetni() + "\n" +
-                            "Baz Fiyat: " + olusan.getBazFiyat() + " TL\n" +
+                    "Bilet başarıyla oluşturuldu!\n\n" +
+                            "İzin Verilen Bagaj Aralığı: " + olusan.getBagajAraligiMetni() + "\n" +
+                            "Baz Fiyat: " + paraFormatla(olusan.getBazFiyat()) + "\n" +
                             "Uygulanan İndirim: %" + olusan.getIndirimOrani() + "\n" +
-                            "Ek Bagaj Ücreti: +" + olusan.getEkBagajUcreti() + " TL\n" +
-                            "Detay: " + olusan.getIndirimAciklamasi() + "\n" +
-                            "Ödenen Nihai Fiyat: " + olusan.getOdenenFiyat() + " TL",
+                            "Ek Bagaj Ücreti: +" + paraFormatla(olusan.getEkBagajUcreti()) + "\n" +
+                            "Ödenecek Toplam: " + paraFormatla(olusan.getOdenenFiyat()),
                     "Bilet Oluşturuldu", JOptionPane.INFORMATION_MESSAGE);
         } catch (SQLException ex) {
             hataGoster("Bilet eklenemedi:\n" + ex.getMessage());
@@ -269,28 +340,105 @@ public class BiletPanel extends JPanel {
     private void fiyatOnizlemeGuncelle() {
         Ucus secili = (Ucus) cmbUcus.getSelectedItem();
         if (secili == null) {
-            lblFiyatOnizleme.setText("Dinamik Fiyat (Function): Uçuş seçiniz...");
+            fiyatKartiniSifirla("Fiyat özeti için uçuş seçiniz.");
             return;
         }
-        java.math.BigDecimal beyanKg;
-        try {
-            beyanKg = new java.math.BigDecimal(txtBeyanBagaj.getText().trim().replace(',', '.'));
-        } catch (NumberFormatException ex) {
-            beyanKg = new java.math.BigDecimal("40.00");
+        String rawBagaj = txtBeyanBagaj.getText().trim().replace(',', '.');
+        if (rawBagaj.isEmpty()) {
+            fiyatKartiniSifirla("Bagaj ağırlığı (1 – 100 kg) giriniz.");
+            return;
         }
+        BigDecimal beyanKg;
+        try {
+            beyanKg = new BigDecimal(rawBagaj);
+        } catch (NumberFormatException ex) {
+            fiyatKartiHata("Geçerli bir sayısal bagaj ağırlığı girin.");
+            return;
+        }
+        if (beyanKg.compareTo(BigDecimal.ZERO) <= 0) {
+            fiyatKartiHata("Bagaj ağırlığı 0'dan büyük olmalıdır.");
+            return;
+        }
+        if (beyanKg.compareTo(new BigDecimal("100")) > 0) {
+            fiyatKartiHata("En fazla 100 kg bagaj kabul edilmektedir.");
+            return;
+        }
+
         try {
             BiletDAO.FiyatOnizleme f = biletDAO.fiyatOnizlemeGetir(secili.getId(), beyanKg);
             if (f != null) {
-                lblFiyatOnizleme.setText(String.format(
-                        "Anlık Fiyat (fn_bilet_fiyat_hesapla): Baz %s TL | Ek Bagaj: +%s TL -> Toplam %s TL  |  %s",
-                        f.getBazFiyat(), f.getEkBagajUcreti(), f.getOdenenFiyat(), f.getIndirimAciklamasi()
+                fiyatOzetKarti.setBackground(f.getIndirimOrani() > 0
+                        ? new Color(242, 248, 245) : new Color(248, 249, 252));
+                fiyatOzetKarti.setBorder(new CompoundBorder(
+                        new LineBorder(f.getIndirimOrani() > 0 ? new Color(185, 218, 200) : new Color(205, 213, 224), 1, true),
+                        new EmptyBorder(8, 12, 8, 12)
                 ));
-                lblFiyatOnizleme.setForeground(f.getIndirimOrani() > 0 ? new Color(0, 115, 55) : new Color(130, 80, 0));
+
+                lblBazFiyatDeger.setText(paraFormatla(f.getBazFiyat()));
+                lblIndirimDeger.setText(f.getIndirimOrani() > 0 ? ("%" + f.getIndirimOrani()) : "Yok");
+                lblIndirimDeger.setForeground(f.getIndirimOrani() > 0 ? new Color(0, 120, 60) : new Color(110, 110, 110));
+                lblEkBagajDeger.setText("+" + paraFormatla(f.getEkBagajUcreti()));
+                lblToplamDeger.setText(paraFormatla(f.getOdenenFiyat()));
+                lblToplamDeger.setForeground(f.getIndirimOrani() > 0 ? new Color(0, 115, 55) : new Color(30, 58, 110));
+
+                lblFiyatNot.setForeground(new Color(75, 95, 90));
+                lblFiyatNot.setText(kisaIndirimNedeni(f, beyanKg));
             }
         } catch (SQLException ex) {
-            lblFiyatOnizleme.setForeground(new Color(185, 28, 28));
-            lblFiyatOnizleme.setText(ex.getMessage());
+            fiyatKartiHata(ex.getMessage());
         }
+    }
+
+    private void fiyatKartiniSifirla(String not) {
+        lblBazFiyatDeger.setText("-");
+        lblIndirimDeger.setText("-");
+        lblEkBagajDeger.setText("-");
+        lblToplamDeger.setText("-");
+        lblFiyatNot.setForeground(new Color(95, 105, 115));
+        lblFiyatNot.setText(not);
+    }
+
+    private void fiyatKartiHata(String hata) {
+        fiyatOzetKarti.setBackground(new Color(254, 242, 242));
+        fiyatOzetKarti.setBorder(new CompoundBorder(
+                new LineBorder(new Color(235, 180, 180), 1, true),
+                new EmptyBorder(8, 12, 8, 12)
+        ));
+        lblBazFiyatDeger.setText("-");
+        lblIndirimDeger.setText("-");
+        lblEkBagajDeger.setText("-");
+        lblToplamDeger.setText("-");
+        lblFiyatNot.setForeground(new Color(185, 28, 28));
+        lblFiyatNot.setText(hata);
+    }
+
+    private String kisaIndirimNedeni(BiletDAO.FiyatOnizleme f, BigDecimal beyanKg) {
+        String indirimKismi;
+        if (f.getIndirimOrani() == 30) {
+            indirimKismi = "Kargo & yolcu doluluğu %50 altı (%30)";
+        } else if (f.getIndirimOrani() == 20) {
+            boolean kargoAz = f.getKargoDolulukYuzde().compareTo(new BigDecimal("50")) < 0;
+            indirimKismi = kargoAz ? "Kargo doluluğu %50 altı (%20)" : "Yolcu doluluğu %50 altı (%20)";
+        } else {
+            indirimKismi = "Doluluk %50 üzeri (indirim yok)";
+        }
+        String bagajKismi = beyanKg.compareTo(new BigDecimal("40")) <= 0
+                ? "Standart bagaj" : "Ek bagaj tarifesi";
+        return indirimKismi + " • " + bagajKismi;
+    }
+
+    private static String paraFormatla(BigDecimal tutar) {
+        if (tutar == null) {
+            return "-";
+        }
+        DecimalFormatSymbols sym = new DecimalFormatSymbols(new Locale("tr", "TR"));
+        sym.setGroupingSeparator('.');
+        sym.setDecimalSeparator(',');
+        BigDecimal stripped = tutar.stripTrailingZeros();
+        DecimalFormat df = (stripped.scale() <= 0)
+                ? new DecimalFormat("#,##0", sym)
+                : new DecimalFormat("#,##0.##", sym);
+        return df.format(tutar) + " TL";
     }
 
     private void guncelle() {
@@ -353,14 +501,14 @@ public class BiletPanel extends JPanel {
             return null;
         }
 
-        java.math.BigDecimal beyanKg;
+        BigDecimal beyanKg;
         try {
-            beyanKg = new java.math.BigDecimal(txtBeyanBagaj.getText().trim().replace(',', '.'));
-            if (beyanKg.compareTo(java.math.BigDecimal.ZERO) <= 0) {
+            beyanKg = new BigDecimal(txtBeyanBagaj.getText().trim().replace(',', '.'));
+            if (beyanKg.compareTo(BigDecimal.ZERO) <= 0) {
                 uyariGoster("Beyan edilen bagaj ağırlığı 0'dan büyük olmalıdır (örn: 40).");
                 return null;
             }
-            if (beyanKg.compareTo(new java.math.BigDecimal("100")) > 0) {
+            if (beyanKg.compareTo(new BigDecimal("100")) > 0) {
                 uyariGoster("100 kg üzeri bagaj getirilmesine izin verilmemektedir! (Max: 100 kg)");
                 return null;
             }
@@ -396,7 +544,7 @@ public class BiletPanel extends JPanel {
         seciliId = null;
         txtPnr.setText("");
         txtKoltukNo.setText("");
-        txtBeyanBagaj.setText("25");
+        txtBeyanBagaj.setText("40");
         cmbDurum.setSelectedIndex(0);
         table.clearSelection();
     }

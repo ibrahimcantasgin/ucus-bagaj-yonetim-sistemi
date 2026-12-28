@@ -47,8 +47,7 @@ public class BagajPanel extends JPanel {
 
         // Form Paneli
         JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setBorder(BorderFactory.createTitledBorder(
-                "Bagaj Bilgileri (Kayıt Öncesi Stored Procedure Kapasite Kontrolü & Trigger ile Otomatik Yük Güncelleme)"));
+        formPanel.setBorder(BorderFactory.createTitledBorder("Bagaj Bilgileri"));
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(5, 6, 5, 6);
         gbc.fill = GridBagConstraints.HORIZONTAL;
@@ -85,8 +84,10 @@ public class BagajPanel extends JPanel {
 
         // Buton Paneli
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
-        JButton btnEkle = new JButton("Ekle (Kapasite Kontrollü)");
-        JButton btnGuncelle = new JButton("Güncelle (Kapasite Kontrollü)");
+        JButton btnEkle = new JButton("Ekle");
+        btnEkle.setToolTipText("Kayıt öncesi sp_agirlik_kapasite_kontrol ile kargo kapasitesi doğrulanır");
+        JButton btnGuncelle = new JButton("Güncelle");
+        btnGuncelle.setToolTipText("Güncelleme öncesi sp_agirlik_kapasite_kontrol ile kargo kapasitesi doğrulanır");
         JButton btnSil = new JButton("Sil");
         JButton btnTemizle = new JButton("Temizle");
         JButton btnYenile = new JButton("Yenile");
