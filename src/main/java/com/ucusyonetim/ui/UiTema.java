@@ -190,10 +190,10 @@ public final class UiTema {
             return "%30 İndirim (Yolcu ve kargo doluluğu düşük)";
         }
         if (oran == 20) {
-            if (ham.contains("kargo") && !ham.contains("yolcu")) {
+            if (ham.contains("(kargo")) {
                 return "%20 İndirim (Kargo doluluğu düşük)";
             }
-            if (ham.contains("yolcu") && !ham.contains("kargo")) {
+            if (ham.contains("(yolcu")) {
                 return "%20 İndirim (Yolcu doluluğu düşük)";
             }
             return "%20 İndirim (Doluluk düşük)";
@@ -203,11 +203,14 @@ public final class UiTema {
 
     /**
      * Yolcunun beyan ettiği bagaj hakkını ve otomatik hesaplanan kabul aralığını sade biçimde döndürür.
-     * Örnek: "40 kg (35–40)"
+     * Örnek: "40 kg (35–40)" veya "Bagajsız (0 kg)"
      */
     public static String beyanBagajMetni(Bilet b) {
         if (b == null || b.getBeyanBagajKg() == null) {
             return "-";
+        }
+        if (b.getBeyanBagajKg().compareTo(BigDecimal.ZERO) == 0) {
+            return "Bagajsız (0 kg)";
         }
         return sayiFormatla(b.getBeyanBagajKg()) + " kg ("
                 + sayiFormatla(b.getMinBagajKg()) + "–" + sayiFormatla(b.getBeyanBagajKg()) + ")";

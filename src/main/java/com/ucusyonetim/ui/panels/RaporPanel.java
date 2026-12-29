@@ -22,7 +22,7 @@ public class RaporPanel extends JPanel {
     private final JTable table;
     private final JComboBox<UcusFiltreItem> cmbUcusFiltre = new JComboBox<>();
     private final JComboBox<String> cmbLogTabloFiltre = new JComboBox<>(new String[]{
-            "Tümü", "ucuslar", "biletler", "bagajlar", "kullanicilar"
+            "Tümü", "ucuslar", "biletler", "bagajlar", "kullanicilar", "yolcular", "ucaklar", "havalimanlari"
     });
     private final JLabel lblDurum = new JLabel("Bir rapor seçerek sorguyu çalıştırabilirsiniz.");
 

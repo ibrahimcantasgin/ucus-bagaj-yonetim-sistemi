@@ -10,6 +10,7 @@ import com.ucusyonetim.ui.panels.RaporPanel;
 import com.ucusyonetim.ui.panels.UcakPanel;
 import com.ucusyonetim.ui.panels.UcusPanel;
 import com.ucusyonetim.ui.panels.YolcuPanel;
+import com.ucusyonetim.util.SessionContext;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -47,6 +48,7 @@ public class AdminDashboardFrame extends JFrame {
                 kullanici.getAdSoyad(),
                 UiTema.NAVY,
                 () -> {
+                    SessionContext.temizle();
                     new LoginFrame().setVisible(true);
                     dispose();
                 }
@@ -56,7 +58,7 @@ public class AdminDashboardFrame extends JFrame {
         // Sekmeler
         havalimaniPanel = new HavalimaniPanel();
         ucakPanel = new UcakPanel();
-        yolcuPanel = new YolcuPanel();
+        yolcuPanel = new YolcuPanel(this::yolcuDegisti);
         kullaniciPanel = new KullaniciPanel(kullanici.getId(), () -> yolcuPanel.verileriYukle());
         kapasiteKontrolPanel = new KapasiteKontrolPanel();
         raporPanel = new RaporPanel();
@@ -119,5 +121,11 @@ public class AdminDashboardFrame extends JFrame {
         bagajPanel.verileriYukle();
         kapasiteKontrolPanel.verileriYukle();
         raporPanel.verileriYukle();
+    }
+
+    private void yolcuDegisti() {
+        kullaniciPanel.verileriYukle();
+        biletPanel.verileriYukle();
+        bagajPanel.verileriYukle();
     }
 }

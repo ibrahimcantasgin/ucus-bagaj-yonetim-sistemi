@@ -9,7 +9,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Random;
+import java.util.Set;
 
 public class BiletDAO {
 
@@ -190,6 +193,53 @@ public class BiletDAO {
             }
         }
         return null;
+    }
+
+    /**
+     * Belirtilen uçuşta ONAYLI biletler tarafından alınmış (dolu) koltuk numaralarını döndürür.
+     */
+    public Set<String> doluKoltuklariGetir(int ucusId) throws SQLException {
+        Set<String> dolular = new HashSet<>();
+        String sql = "SELECT koltuk_no FROM biletler WHERE ucus_id = ? AND bilet_durumu = 'ONAYLI'";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, ucusId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String k = rs.getString("koltuk_no");
+                    if (k != null) {
+                        dolular.add(k.trim().toUpperCase());
+                    }
+                }
+            }
+        }
+        return dolular;
+    }
+
+    /**
+     * Veritabanında çakışmayan benzersiz bir PNR kodu üretir.
+     */
+    public String benzersizPnrUret() throws SQLException {
+        String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        Random rnd = new Random();
+        String sql = "SELECT 1 FROM biletler WHERE pnr_kodu = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int deneme = 0; deneme < 30; deneme++) {
+                StringBuilder sb = new StringBuilder("PNR");
+                for (int i = 0; i < 5; i++) {
+                    sb.append(chars.charAt(rnd.nextInt(chars.length())));
+                }
+                String aday = sb.toString();
+                ps.setString(1, aday);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        return aday;
+                    }
+                }
+            }
+        }
+        return "PNR" + (System.currentTimeMillis() % 1000000L);
     }
 
     /**

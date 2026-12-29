@@ -37,6 +37,10 @@ public class BiletOnayDialog extends JDialog {
             DateTimeFormatter.ofPattern("HH:mm");
 
     public BiletOnayDialog(Window owner, Bilet bilet, Ucus ucus, String yolcuAdSoyad) {
+        this(owner, bilet, ucus, yolcuAdSoyad, "Biletiniz onaylandı ve Biletlerim sekmesine eklendi.");
+    }
+
+    public BiletOnayDialog(Window owner, Bilet bilet, Ucus ucus, String yolcuAdSoyad, String altMesaj) {
         super(owner, "E-Bilet / Biniş Kartı — " + bilet.getPnrKodu(), ModalityType.APPLICATION_MODAL);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         setResizable(false);
@@ -52,7 +56,7 @@ public class BiletOnayDialog extends JDialog {
         JPanel altBar = new JPanel(new BorderLayout());
         altBar.setOpaque(false);
 
-        JLabel lblBilgi = new JLabel("Biletiniz onaylandı ve Biletlerim sekmesine eklendi.");
+        JLabel lblBilgi = new JLabel(altMesaj != null ? altMesaj : "Bilet işlemi tamamlandı.");
         lblBilgi.setFont(lblBilgi.getFont().deriveFont(Font.PLAIN, 12f));
         lblBilgi.setForeground(TEXT_MUTED);
 
@@ -141,12 +145,14 @@ public class BiletOnayDialog extends JDialog {
             g2.setColor(Color.WHITE);
             g2.drawString(ucusKodu, badgeX - fmCode.stringWidth(ucusKodu) - 14, 34);
 
-            g2.setColor(GREEN_SOFT);
+            String durumTxt = (bilet.getBiletDurumu() != null && !bilet.getBiletDurumu().isBlank())
+                    ? bilet.getBiletDurumu() : "ONAYLI";
+            boolean iptal = "IPTAL".equals(durumTxt);
+            g2.setColor(iptal ? new Color(254, 226, 226) : GREEN_SOFT);
             g2.fill(new RoundRectangle2D.Double(badgeX, badgeY, badgeW, badgeH, 11, 11));
-            g2.setColor(GREEN);
+            g2.setColor(iptal ? new Color(185, 28, 28) : GREEN);
             g2.setFont(new Font("SansSerif", Font.BOLD, 10));
             FontMetrics fmBadge = g2.getFontMetrics();
-            String durumTxt = "ONAYLI";
             g2.drawString(durumTxt,
                     badgeX + (badgeW - fmBadge.stringWidth(durumTxt)) / 2,
                     badgeY + 15);
@@ -228,8 +234,11 @@ public class BiletOnayDialog extends JDialog {
             drawField(g2, "PNR KODU", safe(bilet.getPnrKodu()), null, 220, labelY, valY, subY, NAVY, 14f);
             drawField(g2, "KOLTUK", safe(bilet.getKoltukNo()), null, 342, labelY, valY, subY, NAVY, 15f);
 
-            String beyanAna = sayiFormatla(bilet.getBeyanBagajKg()) + " kg";
-            String beyanAlt = "İzinli: " + sayiFormatla(bilet.getMinBagajKg()) + "–" + sayiFormatla(bilet.getBeyanBagajKg()) + " kg";
+            boolean bagajsiz = bilet.getBeyanBagajKg() != null && bilet.getBeyanBagajKg().compareTo(BigDecimal.ZERO) == 0;
+            String beyanAna = bagajsiz ? "0 kg" : (sayiFormatla(bilet.getBeyanBagajKg()) + " kg");
+            String beyanAlt = bagajsiz
+                    ? "Bagajsız uçuş"
+                    : ("İzinli: " + sayiFormatla(bilet.getMinBagajKg()) + "–" + sayiFormatla(bilet.getBeyanBagajKg()) + " kg");
             drawField(g2, "BAGAJ HAKKI", beyanAna, beyanAlt, 426, labelY, valY, subY, TEXT_DARK, 13.5f);
 
             // FİYAT ÖZET ŞERİDİ

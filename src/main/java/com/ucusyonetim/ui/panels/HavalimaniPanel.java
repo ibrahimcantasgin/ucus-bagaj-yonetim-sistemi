@@ -3,6 +3,7 @@ package com.ucusyonetim.ui.panels;
 import com.ucusyonetim.dao.HavalimaniDAO;
 import com.ucusyonetim.model.Havalimani;
 import com.ucusyonetim.ui.UiTema;
+import com.ucusyonetim.util.ValidationUtil;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -131,6 +132,7 @@ public class HavalimaniPanel extends JPanel {
             for (Havalimani h : liste) {
                 tableModel.addRow(new Object[]{h.getId(), h.getIataKodu(), h.getAd(), h.getSehir()});
             }
+            seciliId = null;
         } catch (SQLException ex) {
             hataGoster("Havalimanları yüklenirken hata oluştu:\n" + ex.getMessage());
         }
@@ -206,8 +208,12 @@ public class HavalimaniPanel extends JPanel {
         String ad = txtAd.getText().trim();
         String sehir = txtSehir.getText().trim();
 
-        if (iata.length() != 3 || ad.isEmpty() || sehir.isEmpty()) {
-            uyariGoster("IATA kodu 3 karakter olmalı, havalimanı adı ve şehir alanları boş bırakılmamalıdır.");
+        if (!ValidationUtil.gecerliIata(iata)) {
+            uyariGoster("IATA kodu yalnızca 3 büyük İngilizce harften oluşmalıdır (örn: IST, LHR).");
+            return null;
+        }
+        if (ad.isEmpty() || sehir.isEmpty() || ad.length() > 100 || sehir.length() > 60) {
+            uyariGoster("Havalimanı adı (en fazla 100 karakter) ve şehir (en fazla 60 karakter) alanları boş bırakılmamalıdır.");
             return null;
         }
 

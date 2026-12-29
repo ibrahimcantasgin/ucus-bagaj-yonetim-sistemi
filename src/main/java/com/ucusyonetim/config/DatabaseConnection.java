@@ -1,5 +1,7 @@
 package com.ucusyonetim.config;
 
+import com.ucusyonetim.util.SessionContext;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -91,10 +93,15 @@ public final class DatabaseConnection {
 
     /**
      * Uygulama veritabanına (ucus_bagaj_db) yeni bir JDBC bağlantısı açar.
+     * Aktif kullanıcı adı ApplicationName olarak gönderilir; audit trigger'ları bunu kaydeder.
      */
     public static Connection getConnection() throws SQLException {
         String url = String.format("jdbc:postgresql://%s:%s/%s", host, port, dbName);
-        return DriverManager.getConnection(url, user, password);
+        Properties props = new Properties();
+        props.setProperty("user", user);
+        props.setProperty("password", password);
+        props.setProperty("ApplicationName", SessionContext.getAktifKullaniciAdi());
+        return DriverManager.getConnection(url, props);
     }
 
     /**

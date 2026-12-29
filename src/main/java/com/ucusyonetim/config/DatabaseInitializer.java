@@ -56,18 +56,61 @@ public final class DatabaseInitializer {
             Path schemaPath = resolveSqlFile("schema.sql");
             Path seedPath = resolveSqlFile("seed.sql");
 
-            // schema.sql ve seed.sql tamamen idempotenttir; mevcut veritabanları
-            // (yeni trigger, SP, tablo ve örnek veriler) her açılışta güvenle senkronize edilir.
-            executeSqlFile(conn, schemaPath);
-            executeSqlFile(conn, seedPath);
+            // Başlangıç kurulumu sırasında sahte audit log ve tarih kısıtı takılmalarını önle
+            setSeedMode(conn, true);
+            try {
+                // schema.sql tamamen idempotenttir; tablo, trigger, fonksiyon ve SP'leri senkronize eder
+                executeSqlFile(conn, schemaPath);
 
-            // Varış saati geçmiş aktif/planlı uçuşları otomatik olarak TAMAMLANDI yap
-            try (Statement stmt = conn.createStatement()) {
-                stmt.executeUpdate(
-                        "UPDATE ucuslar SET durum = 'TAMAMLANDI' " +
-                        "WHERE durum IN ('PLANLANDI', 'AKTIF') AND varis_zamani <= CURRENT_TIMESTAMP"
-                );
+                // seed.sql yalnızca ilk kurulumda (veritabanı boşken) çalıştırılır;
+                // böylece silinen demo kayıtlar sonraki açılışlarda geri gelmez
+                if (!seedDahaOnceYuklendiMi(conn)) {
+                    if (!kullaniciMevcutMu(conn)) {
+                        executeSqlFile(conn, seedPath);
+                    }
+                    seedYuklendiIsaretle(conn);
+                }
+
+                // Varış saati geçmiş aktif/planlı uçuşları otomatik olarak TAMAMLANDI yap
+                try (Statement stmt = conn.createStatement()) {
+                    stmt.executeUpdate(
+                            "UPDATE ucuslar SET durum = 'TAMAMLANDI' " +
+                            "WHERE durum IN ('PLANLANDI', 'AKTIF') AND varis_zamani <= CURRENT_TIMESTAMP"
+                    );
+                }
+            } finally {
+                setSeedMode(conn, false);
             }
+        }
+    }
+
+    private static void setSeedMode(Connection conn, boolean aktif) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT set_config('ucus.seed_mode', ?, false)")) {
+            ps.setString(1, aktif ? "on" : "off");
+            ps.execute();
+        }
+    }
+
+    private static boolean seedDahaOnceYuklendiMi(Connection conn) throws SQLException {
+        String sql = "SELECT deger FROM sistem_ayarlari WHERE anahtar = 'seed_yuklendi'";
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            return rs.next() && "true".equalsIgnoreCase(rs.getString(1));
+        }
+    }
+
+    private static boolean kullaniciMevcutMu(Connection conn) throws SQLException {
+        try (Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery("SELECT EXISTS (SELECT 1 FROM kullanicilar)")) {
+            return rs.next() && rs.getBoolean(1);
+        }
+    }
+
+    private static void seedYuklendiIsaretle(Connection conn) throws SQLException {
+        String sql = "INSERT INTO sistem_ayarlari (anahtar, deger) VALUES ('seed_yuklendi', 'true') " +
+                "ON CONFLICT (anahtar) DO UPDATE SET deger = 'true', guncelleme_zamani = CURRENT_TIMESTAMP";
+        try (Statement stmt = conn.createStatement()) {
+            stmt.executeUpdate(sql);
         }
     }
 

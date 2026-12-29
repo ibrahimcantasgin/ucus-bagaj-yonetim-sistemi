@@ -9,6 +9,8 @@ import com.ucusyonetim.model.Bagaj;
 import com.ucusyonetim.model.Bilet;
 import com.ucusyonetim.model.Kullanici;
 import com.ucusyonetim.model.Ucus;
+import com.ucusyonetim.util.SessionContext;
+import com.ucusyonetim.util.ValidationUtil;
 
 import javax.swing.*;
 import javax.swing.border.CompoundBorder;
@@ -17,6 +19,7 @@ import javax.swing.border.LineBorder;
 import java.awt.*;
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.Year;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +50,7 @@ public class BaggageStaffDashboardFrame extends JFrame {
             "Tümü", "TESLIM_ALINDI", "YUKLENDI", "TESLIM_EDILDI", "IPTAL"
     });
     private Integer seciliBagajId = null;
+    private Integer seciliBagajBiletId = null;
 
     // 2. Sekme: Bagaj Takip
     private final JTextField txtTakipArama = new JTextField(24);
@@ -81,6 +85,7 @@ public class BaggageStaffDashboardFrame extends JFrame {
                 kullanici.getAdSoyad(),
                 UiTema.TEAL,
                 () -> {
+                    SessionContext.temizle();
                     new LoginFrame().setVisible(true);
                     dispose();
                 }
@@ -410,6 +415,8 @@ public class BaggageStaffDashboardFrame extends JFrame {
                         bg.getAgirlikKg(), bg.getBagajTipi(), bg.getDurum()
                 });
             }
+            seciliBagajId = null;
+            seciliBagajBiletId = null;
         } catch (SQLException ex) {
             hataGoster("Bagaj listesi yüklenemedi:\n" + ex.getMessage());
         }
@@ -519,6 +526,7 @@ public class BaggageStaffDashboardFrame extends JFrame {
         if (row >= 0 && row < bagajListesi.size()) {
             Bagaj bg = bagajListesi.get(row);
             seciliBagajId = bg.getId();
+            seciliBagajBiletId = bg.getBiletId();
             txtEtiketNo.setText(bg.getBagajEtiketNo());
             txtAgirlik.setText(bg.getAgirlikKg().toPlainString());
             cmbTip.setSelectedItem(bg.getBagajTipi());
@@ -668,11 +676,22 @@ public class BaggageStaffDashboardFrame extends JFrame {
 
     private Bagaj formdanOku(boolean guncelleme) {
         Bilet seciliBilet = (Bilet) cmbBilet.getSelectedItem();
+        Integer biletId = (seciliBilet != null) ? seciliBilet.getId() : (guncelleme ? seciliBagajBiletId : null);
         String etiket = txtEtiketNo.getText().trim().toUpperCase();
         String agirlikStr = txtAgirlik.getText().trim().replace(',', '.');
+        String tip = (String) cmbTip.getSelectedItem();
+        String durum = (String) cmbDurum.getSelectedItem();
 
-        if (seciliBilet == null || etiket.isEmpty() || agirlikStr.isEmpty()) {
+        if (biletId == null || etiket.isEmpty() || agirlikStr.isEmpty()) {
             uyariGoster("Bilet, etiket numarası ve ağırlık alanları zorunludur.");
+            return null;
+        }
+        if (!ValidationUtil.gecerliEtiketNo(etiket)) {
+            uyariGoster("Bagaj etiket no 4–20 karakter olmalı; yalnızca harf, rakam ve tire içerebilir (örn: BGJ-2027-1234).");
+            return null;
+        }
+        if (!guncelleme && ("TESLIM_EDILDI".equals(durum) || "IPTAL".equals(durum))) {
+            uyariGoster("Yeni bagaj kaydı yalnızca TESLIM_ALINDI veya YUKLENDI durumunda eklenebilir.");
             return null;
         }
         BigDecimal agirlik;
@@ -686,26 +705,35 @@ public class BaggageStaffDashboardFrame extends JFrame {
             uyariGoster("Bagaj ağırlığı 0'dan büyük olmalıdır.");
             return null;
         }
+        if ("KABIN".equals(tip) && agirlik.compareTo(ValidationUtil.MAX_KABIN_BAGAJ_KG) > 0) {
+            uyariGoster("Kabin (el) bagajı en fazla 10 kg olabilir! Daha ağır bagajlar için KABIN_DISI seçiniz.");
+            return null;
+        }
 
         Bagaj bg = new Bagaj();
         if (guncelleme) {
             bg.setId(seciliBagajId);
         }
-        bg.setBiletId(seciliBilet.getId());
+        bg.setBiletId(biletId);
         bg.setBagajEtiketNo(etiket);
         bg.setAgirlikKg(agirlik);
-        bg.setBagajTipi((String) cmbTip.getSelectedItem());
-        bg.setDurum((String) cmbDurum.getSelectedItem());
+        bg.setBagajTipi(tip);
+        bg.setDurum(durum);
         return bg;
     }
 
     private String rastgeleEtiketUret() {
-        int sayi = 1000 + new Random().nextInt(9000);
-        return "BGJ-2027-" + sayi;
+        try {
+            return bagajDAO.benzersizEtiketUret();
+        } catch (SQLException ex) {
+            int sayi = 1000 + new Random().nextInt(9000);
+            return "BGJ-" + Year.now().getValue() + "-" + sayi;
+        }
     }
 
     private void formuTemizle() {
         seciliBagajId = null;
+        seciliBagajBiletId = null;
         txtEtiketNo.setText("");
         txtAgirlik.setText("");
         cmbTip.setSelectedIndex(0);

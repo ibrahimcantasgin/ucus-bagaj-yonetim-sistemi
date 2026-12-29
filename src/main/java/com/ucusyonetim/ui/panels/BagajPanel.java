@@ -6,6 +6,7 @@ import com.ucusyonetim.dao.BiletDAO;
 import com.ucusyonetim.model.Bagaj;
 import com.ucusyonetim.model.Bilet;
 import com.ucusyonetim.ui.UiTema;
+import com.ucusyonetim.util.ValidationUtil;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -13,6 +14,7 @@ import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.Year;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -35,6 +37,7 @@ public class BagajPanel extends JPanel {
 
     private List<Bagaj> bagajListesi = new ArrayList<>();
     private Integer seciliId = null;
+    private Integer seciliBiletId = null;
 
     public BagajPanel() {
         this(null);
@@ -177,6 +180,8 @@ public class BagajPanel extends JPanel {
                         bg.getAgirlikKg(), bg.getBagajTipi(), bg.getDurum()
                 });
             }
+            seciliId = null;
+            seciliBiletId = null;
         } catch (SQLException ex) {
             hataGoster("Bagajlar yüklenirken hata oluştu:\n" + ex.getMessage());
         }
@@ -187,6 +192,7 @@ public class BagajPanel extends JPanel {
         if (row >= 0 && row < bagajListesi.size()) {
             Bagaj bg = bagajListesi.get(row);
             seciliId = bg.getId();
+            seciliBiletId = bg.getBiletId();
             txtEtiketNo.setText(bg.getBagajEtiketNo());
             txtAgirlik.setText(bg.getAgirlikKg().toPlainString());
             cmbTip.setSelectedItem(bg.getBagajTipi());
@@ -290,13 +296,22 @@ public class BagajPanel extends JPanel {
 
     private Bagaj formdanOku(boolean guncelleme) {
         Bilet seciliBilet = (Bilet) cmbBilet.getSelectedItem();
+        Integer biletId = (seciliBilet != null) ? seciliBilet.getId() : (guncelleme ? seciliBiletId : null);
         String etiket = txtEtiketNo.getText().trim().toUpperCase();
         String agirlikStr = txtAgirlik.getText().trim().replace(',', '.');
         String tip = (String) cmbTip.getSelectedItem();
         String durum = (String) cmbDurum.getSelectedItem();
 
-        if (seciliBilet == null || etiket.isEmpty() || agirlikStr.isEmpty()) {
+        if (biletId == null || etiket.isEmpty() || agirlikStr.isEmpty()) {
             uyariGoster("Onaylı ve aktif bir bilet, bagaj etiket numarası ve ağırlık alanları zorunludur.");
+            return null;
+        }
+        if (!ValidationUtil.gecerliEtiketNo(etiket)) {
+            uyariGoster("Bagaj etiket no 4–20 karakter olmalı; yalnızca harf, rakam ve tire içerebilir (örn: BGJ-2027-1234).");
+            return null;
+        }
+        if (!guncelleme && ("TESLIM_EDILDI".equals(durum) || "IPTAL".equals(durum))) {
+            uyariGoster("Yeni bagaj kaydı yalnızca TESLIM_ALINDI veya YUKLENDI durumunda eklenebilir.");
             return null;
         }
 
@@ -312,12 +327,16 @@ public class BagajPanel extends JPanel {
             uyariGoster("Bagaj ağırlığı 0'dan büyük olmalıdır.");
             return null;
         }
+        if ("KABIN".equals(tip) && agirlik.compareTo(ValidationUtil.MAX_KABIN_BAGAJ_KG) > 0) {
+            uyariGoster("Kabin (el) bagajı en fazla 10 kg olabilir! Daha ağır bagajlar için KABIN_DISI seçiniz.");
+            return null;
+        }
 
         Bagaj bg = new Bagaj();
         if (guncelleme) {
             bg.setId(seciliId);
         }
-        bg.setBiletId(seciliBilet.getId());
+        bg.setBiletId(biletId);
         bg.setBagajEtiketNo(etiket);
         bg.setAgirlikKg(agirlik);
         bg.setBagajTipi(tip);
@@ -326,8 +345,12 @@ public class BagajPanel extends JPanel {
     }
 
     private String rastgeleEtiketUret() {
-        int sayi = 1000 + new Random().nextInt(9000);
-        return "BGJ-2026-" + sayi;
+        try {
+            return bagajDAO.benzersizEtiketUret();
+        } catch (SQLException ex) {
+            int sayi = 1000 + new Random().nextInt(9000);
+            return "BGJ-" + Year.now().getValue() + "-" + sayi;
+        }
     }
 
     private void degisikligiBildir() {
@@ -338,6 +361,7 @@ public class BagajPanel extends JPanel {
 
     private void formuTemizle() {
         seciliId = null;
+        seciliBiletId = null;
         txtEtiketNo.setText("");
         txtAgirlik.setText("");
         cmbTip.setSelectedIndex(0);

@@ -8,6 +8,7 @@ import com.ucusyonetim.model.Ucus;
 import com.ucusyonetim.model.Yolcu;
 import com.ucusyonetim.ui.BiletOnayDialog;
 import com.ucusyonetim.ui.UiTema;
+import com.ucusyonetim.util.ValidationUtil;
 
 import javax.swing.*;
 import javax.swing.border.CompoundBorder;
@@ -19,6 +20,7 @@ import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.time.format.DateTimeFormatter;
@@ -26,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.Set;
 
 public class BiletPanel extends JPanel {
 
@@ -42,10 +45,13 @@ public class BiletPanel extends JPanel {
     private final JTextField txtPnr = new JTextField(12);
     private final JComboBox<Ucus> cmbUcus = new JComboBox<>();
     private final JComboBox<Yolcu> cmbYolcu = new JComboBox<>();
-    private final JTextField txtKoltukNo = new JTextField(8);
+    private final JComboBox<String> cmbKoltukNo = new JComboBox<>();
     private final JTextField txtBeyanBagaj = new JTextField(8);
     private final JComboBox<String> cmbDurum = new JComboBox<>(new String[]{"ONAYLI", "IPTAL"});
     private final JTextField txtArama = new JTextField(16);
+    private final Timer fiyatOnizlemeTimer = new Timer(300, e -> fiyatOnizlemeGuncelle());
+    private boolean ucusComboGuncelleniyor = false;
+    private String seciliDuzenlenenKoltuk = null;
 
     // Anlık Fiyat Özeti Kartı Bileşenleri
     private final JPanel fiyatOzetKarti = new JPanel(new BorderLayout(10, 4));
@@ -103,14 +109,18 @@ public class BiletPanel extends JPanel {
         gbc.gridx = 2; gbc.weightx = 0;
         formPanel.add(new JLabel("Koltuk:"), gbc);
         gbc.gridx = 3; gbc.weightx = 0.14;
-        UiTema.yerTutucu(txtKoltukNo, "12A");
-        formPanel.add(txtKoltukNo, gbc);
+        cmbKoltukNo.setEditable(true);
+        cmbKoltukNo.setToolTipText("Boş koltuk seçin veya yazın (örn: 12A; geçerli sıra + A-F)");
+        if (cmbKoltukNo.getEditor().getEditorComponent() instanceof JTextField tfKoltuk) {
+            UiTema.yerTutucu(tfKoltuk, "12A");
+        }
+        formPanel.add(cmbKoltukNo, gbc);
 
         gbc.gridx = 4; gbc.weightx = 0;
         formPanel.add(new JLabel("Bagaj Beyanı (kg):"), gbc);
         gbc.gridx = 5; gbc.weightx = 0.14;
         txtBeyanBagaj.setText("40");
-        txtBeyanBagaj.setToolTipText("En fazla 100 kg. 40 kg'a kadar ücretsiz; 40-60: +2.000 TL, 60-80: +4.000 TL, 80-100: +6.000 TL");
+        txtBeyanBagaj.setToolTipText("0 kg (bagajsız) – 100 kg. <=40 kg ücretsiz; 40-60: +2.000 TL, 60-80: +4.000 TL, 80-100: +6.000 TL");
         formPanel.add(txtBeyanBagaj, gbc);
 
         gbc.gridx = 6; gbc.weightx = 0;
@@ -189,12 +199,18 @@ public class BiletPanel extends JPanel {
         add(new JScrollPane(table), BorderLayout.CENTER);
 
         btnPnrUret.addActionListener(e -> txtPnr.setText(rastgelePnrUret()));
-        cmbUcus.addActionListener(e -> fiyatOnizlemeGuncelle());
+        fiyatOnizlemeTimer.setRepeats(false);
+        cmbUcus.addActionListener(e -> {
+            if (!ucusComboGuncelleniyor) {
+                koltukSecenekleriniGuncelle(seciliDuzenlenenKoltuk);
+                fiyatOnizlemeGuncelle();
+            }
+        });
         txtBeyanBagaj.addActionListener(e -> fiyatOnizlemeGuncelle());
         txtBeyanBagaj.getDocument().addDocumentListener(new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent e) { fiyatOnizlemeGuncelle(); }
-            @Override public void removeUpdate(DocumentEvent e) { fiyatOnizlemeGuncelle(); }
-            @Override public void changedUpdate(DocumentEvent e) { fiyatOnizlemeGuncelle(); }
+            @Override public void insertUpdate(DocumentEvent e) { fiyatOnizlemeTimer.restart(); }
+            @Override public void removeUpdate(DocumentEvent e) { fiyatOnizlemeTimer.restart(); }
+            @Override public void changedUpdate(DocumentEvent e) { fiyatOnizlemeTimer.restart(); }
         });
         btnEkle.addActionListener(e -> ekle());
         btnGuncelle.addActionListener(e -> guncelle());
@@ -256,16 +272,21 @@ public class BiletPanel extends JPanel {
 
     public void verileriYukle() {
         try {
-            List<Ucus> ucuslar = ucusDAO.tumunuGetir();
-            cmbUcus.removeAllItems();
-            for (Ucus u : ucuslar) {
-                cmbUcus.addItem(u);
-            }
+            ucusComboGuncelleniyor = true;
+            try {
+                List<Ucus> ucuslar = ucusDAO.tumunuGetir();
+                cmbUcus.removeAllItems();
+                for (Ucus u : ucuslar) {
+                    cmbUcus.addItem(u);
+                }
 
-            List<Yolcu> yolcular = yolcuDAO.tumunuGetir();
-            cmbYolcu.removeAllItems();
-            for (Yolcu y : yolcular) {
-                cmbYolcu.addItem(y);
+                List<Yolcu> yolcular = yolcuDAO.tumunuGetir();
+                cmbYolcu.removeAllItems();
+                for (Yolcu y : yolcular) {
+                    cmbYolcu.addItem(y);
+                }
+            } finally {
+                ucusComboGuncelleniyor = false;
             }
 
             biletListesi = biletDAO.ara(txtArama.getText());
@@ -289,6 +310,9 @@ public class BiletPanel extends JPanel {
                         b.getBiletDurumu()
                 });
             }
+            seciliId = null;
+            seciliDuzenlenenKoltuk = null;
+            koltukSecenekleriniGuncelle(null);
             fiyatOnizlemeGuncelle();
         } catch (SQLException ex) {
             hataGoster("Biletler yüklenirken hata oluştu:\n" + ex.getMessage());
@@ -300,13 +324,56 @@ public class BiletPanel extends JPanel {
         if (row >= 0 && row < biletListesi.size()) {
             Bilet b = biletListesi.get(row);
             seciliId = b.getId();
+            seciliDuzenlenenKoltuk = b.getKoltukNo();
             txtPnr.setText(b.getPnrKodu());
-            txtKoltukNo.setText(b.getKoltukNo());
             txtBeyanBagaj.setText(b.getBeyanBagajKg() != null ? b.getBeyanBagajKg().toPlainString() : "20");
             cmbDurum.setSelectedItem(b.getBiletDurumu());
-            ucusSec(b.getUcusId());
-            yolcuSec(b.getYolcuId());
+            ucusComboGuncelleniyor = true;
+            try {
+                ucusSec(b.getUcusId());
+                yolcuSec(b.getYolcuId());
+            } finally {
+                ucusComboGuncelleniyor = false;
+            }
+            koltukSecenekleriniGuncelle(b.getKoltukNo());
+            cmbKoltukNo.setSelectedItem(b.getKoltukNo());
+            fiyatOnizlemeGuncelle();
         }
+    }
+
+    private void koltukSecenekleriniGuncelle(String dahilEdilecekKoltuk) {
+        cmbKoltukNo.removeAllItems();
+        Ucus u = (Ucus) cmbUcus.getSelectedItem();
+        if (u == null) {
+            return;
+        }
+        try {
+            Set<String> dolular = biletDAO.doluKoltuklariGetir(u.getId());
+            List<String> boslar = ValidationUtil.bosKoltuklariUret(u.getKoltukKapasitesi(), dolular, dahilEdilecekKoltuk);
+            for (String k : boslar) {
+                cmbKoltukNo.addItem(k);
+            }
+            if (dahilEdilecekKoltuk != null && !dahilEdilecekKoltuk.isBlank()) {
+                cmbKoltukNo.setSelectedItem(dahilEdilecekKoltuk);
+            } else if (cmbKoltukNo.getItemCount() > 0) {
+                cmbKoltukNo.setSelectedIndex(0);
+            } else {
+                cmbKoltukNo.setSelectedItem("");
+            }
+        } catch (SQLException ignored) {
+            if (dahilEdilecekKoltuk != null) {
+                cmbKoltukNo.setSelectedItem(dahilEdilecekKoltuk);
+            }
+        }
+    }
+
+    private String seciliKoltukMetni() {
+        Object editorVal = cmbKoltukNo.getEditor().getItem();
+        if (editorVal != null) {
+            return editorVal.toString().trim().toUpperCase();
+        }
+        Object sel = cmbKoltukNo.getSelectedItem();
+        return sel != null ? sel.toString().trim().toUpperCase() : "";
     }
 
     private void ucusSec(int ucusId) {
@@ -341,7 +408,8 @@ public class BiletPanel extends JPanel {
             degisikligiBildir();
             Window owner = SwingUtilities.getWindowAncestor(this);
             String yolcuAdi = (seciliYolcu != null) ? seciliYolcu.getAdSoyad() : olusan.getYolcuAdSoyad();
-            new BiletOnayDialog(owner, olusan, seciliUcus, yolcuAdi).setVisible(true);
+            new BiletOnayDialog(owner, olusan, seciliUcus, yolcuAdi,
+                    "Bilet oluşturuldu ve Biletler tablosuna eklendi.").setVisible(true);
         } catch (SQLException ex) {
             hataGoster("Bilet eklenemedi:\n" + ex.getMessage());
         }
@@ -353,9 +421,17 @@ public class BiletPanel extends JPanel {
             fiyatKartiniSifirla("Fiyat özeti için uçuş seçiniz.");
             return;
         }
+        if ("IPTAL".equals(secili.getDurum()) || "TAMAMLANDI".equals(secili.getDurum())) {
+            fiyatKartiHata("Bu uçuş " + secili.getDurum() + " durumunda — yeni bilet satışına kapalı.");
+            return;
+        }
+        if (secili.getKalkisZamani() != null && !secili.getKalkisZamani().after(new Timestamp(System.currentTimeMillis()))) {
+            fiyatKartiHata("Bu uçuşun kalkış saati geçti — yeni bilet satışına kapalı.");
+            return;
+        }
         String rawBagaj = txtBeyanBagaj.getText().trim().replace(',', '.');
         if (rawBagaj.isEmpty()) {
-            fiyatKartiniSifirla("Bagaj ağırlığı (1 – 100 kg) giriniz.");
+            fiyatKartiniSifirla("Bagaj ağırlığı (0 – 100 kg) giriniz.");
             return;
         }
         BigDecimal beyanKg;
@@ -365,11 +441,11 @@ public class BiletPanel extends JPanel {
             fiyatKartiHata("Geçerli bir sayısal bagaj ağırlığı girin.");
             return;
         }
-        if (beyanKg.compareTo(BigDecimal.ZERO) <= 0) {
-            fiyatKartiHata("Bagaj ağırlığı 0'dan büyük olmalıdır.");
+        if (beyanKg.compareTo(BigDecimal.ZERO) < 0) {
+            fiyatKartiHata("Bagaj ağırlığı 0 veya daha büyük olmalıdır.");
             return;
         }
-        if (beyanKg.compareTo(new BigDecimal("100")) > 0) {
+        if (beyanKg.compareTo(ValidationUtil.MAX_BEYAN_BAGAJ_KG) > 0) {
             fiyatKartiHata("En fazla 100 kg bagaj kabul edilmektedir.");
             return;
         }
@@ -432,8 +508,9 @@ public class BiletPanel extends JPanel {
         } else {
             indirimKismi = "Doluluk %50 üzeri (indirim yok)";
         }
-        String bagajKismi = beyanKg.compareTo(new BigDecimal("40")) <= 0
-                ? "Standart bagaj" : "Ek bagaj tarifesi";
+        String bagajKismi = beyanKg.compareTo(BigDecimal.ZERO) == 0
+                ? "Bagajsız uçuş"
+                : (beyanKg.compareTo(new BigDecimal("40")) <= 0 ? "Standart bagaj" : "Ek bagaj tarifesi");
         return indirimKismi + " • " + bagajKismi;
     }
 
@@ -501,29 +578,42 @@ public class BiletPanel extends JPanel {
 
     private Bilet formdanOku(boolean guncelleme) {
         String pnr = txtPnr.getText().trim().toUpperCase();
-        String koltuk = txtKoltukNo.getText().trim().toUpperCase();
+        String koltuk = seciliKoltukMetni();
         Ucus ucus = (Ucus) cmbUcus.getSelectedItem();
         Yolcu yolcu = (Yolcu) cmbYolcu.getSelectedItem();
         String durum = (String) cmbDurum.getSelectedItem();
 
-        if (pnr.isEmpty() || koltuk.isEmpty() || ucus == null || yolcu == null) {
+        if (pnr.isEmpty() || ucus == null || yolcu == null) {
             uyariGoster("PNR kodu, uçuş, yolcu ve koltuk numarası zorunludur.");
+            return null;
+        }
+        if (!ValidationUtil.gecerliPnr(pnr)) {
+            uyariGoster("PNR kodu 5–10 karakter olmalı ve yalnızca harf/rakam içermelidir (örn: PNR2099).");
+            return null;
+        }
+        if (!guncelleme && !"ONAYLI".equals(durum)) {
+            uyariGoster("Yeni bilet yalnızca ONAYLI durumunda oluşturulabilir.");
+            return null;
+        }
+        String koltukHata = ValidationUtil.koltukDogrula(koltuk, ucus.getKoltukKapasitesi());
+        if (koltukHata != null) {
+            uyariGoster(koltukHata);
             return null;
         }
 
         BigDecimal beyanKg;
         try {
             beyanKg = new BigDecimal(txtBeyanBagaj.getText().trim().replace(',', '.'));
-            if (beyanKg.compareTo(BigDecimal.ZERO) <= 0) {
-                uyariGoster("Beyan edilen bagaj ağırlığı 0'dan büyük olmalıdır (örn: 40).");
+            if (beyanKg.compareTo(BigDecimal.ZERO) < 0) {
+                uyariGoster("Beyan edilen bagaj ağırlığı 0 veya daha büyük olmalıdır (bagajsız uçuş için 0 girebilirsiniz).");
                 return null;
             }
-            if (beyanKg.compareTo(new BigDecimal("100")) > 0) {
+            if (beyanKg.compareTo(ValidationUtil.MAX_BEYAN_BAGAJ_KG) > 0) {
                 uyariGoster("100 kg üzeri bagaj getirilmesine izin verilmemektedir! (Max: 100 kg)");
                 return null;
             }
         } catch (NumberFormatException ex) {
-            uyariGoster("Lütfen geçerli bir beyan bagaj ağırlığı (kg) girin (örn: 40).");
+            uyariGoster("Lütfen geçerli bir beyan bagaj ağırlığı (kg) girin (örn: 0 veya 40).");
             return null;
         }
 
@@ -541,22 +631,27 @@ public class BiletPanel extends JPanel {
     }
 
     private String rastgelePnrUret() {
-        String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-        Random rnd = new Random();
-        StringBuilder sb = new StringBuilder("PNR");
-        for (int i = 0; i < 5; i++) {
-            sb.append(chars.charAt(rnd.nextInt(chars.length())));
+        try {
+            return biletDAO.benzersizPnrUret();
+        } catch (SQLException ex) {
+            String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+            Random rnd = new Random();
+            StringBuilder sb = new StringBuilder("PNR");
+            for (int i = 0; i < 5; i++) {
+                sb.append(chars.charAt(rnd.nextInt(chars.length())));
+            }
+            return sb.toString();
         }
-        return sb.toString();
     }
 
     private void formuTemizle() {
         seciliId = null;
+        seciliDuzenlenenKoltuk = null;
         txtPnr.setText("");
-        txtKoltukNo.setText("");
         txtBeyanBagaj.setText("40");
         cmbDurum.setSelectedIndex(0);
         table.clearSelection();
+        koltukSecenekleriniGuncelle(null);
     }
 
     private void uyariGoster(String mesaj) {

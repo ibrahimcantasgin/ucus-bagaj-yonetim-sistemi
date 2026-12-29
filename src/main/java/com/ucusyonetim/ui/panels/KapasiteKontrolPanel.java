@@ -25,7 +25,7 @@ import java.util.Locale;
 
 /**
  * Uçuş kargo kapasitesi kontrolü (sp_agirlik_kapasite_kontrol),
- * uçuş tamamlama (sp_ucus_tamamla) ve bilet fiyat/indirim hesaplama (fn_bilet_fiyat_hesapla) paneli.
+ * uçuş rötar ekleme (sp_ucus_rotar_ekle) ve bilet fiyat/indirim hesaplama (fn_bilet_fiyat_hesapla) paneli.
  */
 public class KapasiteKontrolPanel extends JPanel {
 
@@ -266,7 +266,7 @@ public class KapasiteKontrolPanel extends JPanel {
         lblFiyatAciklama.setForeground(UiTema.TEXT_MUTED);
         sonucIzgara.add(lblFiyatAciklama, g);
 
-        JLabel lblTarife = new JLabel("Tarife: ≤40 kg ücretsiz • 40–60 kg: +2.000 TL • 60–80 kg: +4.000 TL • 80–100 kg: +6.000 TL");
+        JLabel lblTarife = new JLabel("Tarife: 0 kg bagajsız • 1–40 kg ücretsiz • 40–60 kg: +2.000 TL • 60–80 kg: +4.000 TL • 80–100 kg: +6.000 TL");
         lblTarife.setFont(lblTarife.getFont().deriveFont(Font.PLAIN, 11f));
         lblTarife.setForeground(UiTema.TEXT_MUTED);
 

@@ -3,6 +3,7 @@ package com.ucusyonetim.ui.panels;
 import com.ucusyonetim.dao.KullaniciDAO;
 import com.ucusyonetim.model.Kullanici;
 import com.ucusyonetim.ui.UiTema;
+import com.ucusyonetim.util.ValidationUtil;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -160,6 +161,7 @@ public class KullaniciPanel extends JPanel {
                         tarih
                 });
             }
+            seciliId = null;
         } catch (SQLException ex) {
             hataGoster("Kullanıcılar yüklenirken hata oluştu:\n" + ex.getMessage());
         }
@@ -198,7 +200,10 @@ public class KullaniciPanel extends JPanel {
             verileriYukle();
             formuTemizle();
             degisikligiBildir();
-            JOptionPane.showMessageDialog(this, "Kullanıcı başarıyla eklendi.", "Bilgi", JOptionPane.INFORMATION_MESSAGE);
+            String mesaj = "YOLCU".equals(k.getRol())
+                    ? "Kullanıcı başarıyla eklendi.\nNot: Bu hesabın bilet alabilmesi için Yolcular sekmesinden bir yolcu profiline bağlanması gerekir."
+                    : "Kullanıcı başarıyla eklendi.";
+            JOptionPane.showMessageDialog(this, mesaj, "Bilgi", JOptionPane.INFORMATION_MESSAGE);
         } catch (SQLException ex) {
             hataGoster("Kullanıcı eklenemedi (kullanıcı adı zaten mevcut olabilir):\n" + ex.getMessage());
         }
@@ -256,14 +261,24 @@ public class KullaniciPanel extends JPanel {
         String adSoyad = txtAdSoyad.getText().trim();
         String rol = (String) cmbRol.getSelectedItem();
 
-        if (kullaniciAdi.isEmpty() || (!guncelleme && sifre.isEmpty())) {
-            uyariGoster(guncelleme
-                    ? "Kullanıcı adı boş bırakılamaz."
-                    : "Yeni kullanıcı eklerken kullanıcı adı ve şifre alanları zorunludur.");
+        if (!ValidationUtil.gecerliKullaniciAdi(kullaniciAdi)) {
+            uyariGoster("Kullanıcı adı en az 3 karakter olmalı; yalnızca harf, rakam, nokta, alt çizgi veya tire içerebilir.");
             return null;
         }
-        if (!"YOLCU".equals(rol) && adSoyad.isEmpty()) {
-            uyariGoster("Kontrol Görevlisi ve Bagaj Personeli rolleri için Ad Soyad alanı zorunludur.");
+        if ((!guncelleme || !sifre.isEmpty()) && !ValidationUtil.gecerliSifre(sifre)) {
+            uyariGoster("Şifre en az 4 karakter olmalıdır ve yalnızca boşluklardan oluşamaz.");
+            return null;
+        }
+        if (guncelleme && seciliId != null && seciliId == aktifKullaniciId && !"KONTROL_GOREVLISI".equals(rol)) {
+            uyariGoster("Oturum açmış olduğunuz kendi hesabınızın yetki rolünü düşüremezsiniz.");
+            return null;
+        }
+        if (!"YOLCU".equals(rol) && !ValidationUtil.gecerliTamAdSoyad(adSoyad)) {
+            uyariGoster("Kontrol Görevlisi ve Bagaj Personeli rolleri için geçerli bir Ad Soyad (en az 2 harf) zorunludur.");
+            return null;
+        }
+        if ("YOLCU".equals(rol) && !adSoyad.isEmpty() && !ValidationUtil.gecerliTamAdSoyad(adSoyad)) {
+            uyariGoster("Ad Soyad yalnızca harflerden oluşmalıdır.");
             return null;
         }
 

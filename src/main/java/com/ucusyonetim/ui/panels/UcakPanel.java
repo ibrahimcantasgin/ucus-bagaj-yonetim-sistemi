@@ -3,6 +3,7 @@ package com.ucusyonetim.ui.panels;
 import com.ucusyonetim.dao.UcakDAO;
 import com.ucusyonetim.model.Ucak;
 import com.ucusyonetim.ui.UiTema;
+import com.ucusyonetim.util.ValidationUtil;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -140,6 +141,7 @@ public class UcakPanel extends JPanel {
                         u.getKoltukKapasitesi(), u.getMaxKargoKapasitesiKg()
                 });
             }
+            seciliId = null;
         } catch (SQLException ex) {
             hataGoster("Uçaklar yüklenirken hata oluştu:\n" + ex.getMessage());
         }
@@ -221,6 +223,14 @@ public class UcakPanel extends JPanel {
             uyariGoster("Tüm alanlar zorunludur.");
             return null;
         }
+        if (!ValidationUtil.gecerliKuyrukNo(kuyrukNo)) {
+            uyariGoster("Kuyruk numarası 3–20 karakter olmalı; en az bir harf, rakam ve tire içerebilir (örn: TC-JRA).");
+            return null;
+        }
+        if (model.length() > 60) {
+            uyariGoster("Uçak modeli en fazla 60 karakter olabilir.");
+            return null;
+        }
 
         int koltuk;
         BigDecimal maxKargo;
@@ -232,8 +242,13 @@ public class UcakPanel extends JPanel {
             return null;
         }
 
-        if (koltuk <= 0 || maxKargo.compareTo(BigDecimal.ZERO) <= 0) {
-            uyariGoster("Koltuk ve kargo kapasitesi 0'dan büyük olmalıdır.");
+        if (koltuk < ValidationUtil.MIN_KOLTUK_KAPASITE || koltuk > ValidationUtil.MAX_KOLTUK_KAPASITE) {
+            uyariGoster("Koltuk kapasitesi 1 ile 850 arasında olmalıdır.");
+            return null;
+        }
+        if (maxKargo.compareTo(ValidationUtil.MIN_KARGO_KAPASITE_KG) < 0
+                || maxKargo.compareTo(ValidationUtil.MAX_KARGO_KAPASITE_KG) > 0) {
+            uyariGoster("Maksimum kargo kapasitesi 50 kg ile 250.000 kg arasında olmalıdır.");
             return null;
         }
 

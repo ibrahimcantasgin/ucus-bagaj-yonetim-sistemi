@@ -4,10 +4,20 @@
 -- 1000'erli Fiyatlar, %30 / %20 / %0 İndirim, %100 Yolcu & %100 Kargo Sınırları)
 -- =============================================================================
 
+SELECT set_config('ucus.seed_mode', 'on', false);
+
 -- Eski iç hat demo seferleri varsa bir kez temizle
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM ucuslar WHERE ucus_kodu = 'TK1981') THEN
+        DELETE FROM biletler
+        WHERE ucus_id IN (
+            SELECT id FROM ucuslar
+            WHERE ucus_kodu IN (
+                'TK2104', 'TK2310', 'PC2012', 'AJ4050', 'PC2480',
+                'TK2540', 'VF3120', 'TK2618', 'PC2790', 'TK2890'
+            )
+        );
         DELETE FROM ucuslar
         WHERE ucus_kodu IN (
             'TK2104', 'TK2310', 'PC2012', 'AJ4050', 'PC2480',
@@ -90,72 +100,50 @@ ON CONFLICT (kuyruk_no) DO NOTHING;
 -- 4. YURTDIŞI UÇUŞLAR (17 Uluslararası Sefer — 29 Aralık 2026 - 27 Ocak 2027)
 -- Her uçuş farklı güne yerleştirilmiş; hiçbir yolcunun ve hiçbir uçağın seferleri arasında
 -- aynı gün veya yakın çakışma kalmayacak şekilde en az ~4 gün aralık bırakılmıştır.
--- Kalkış ve varış zamanları uçuş süreleri korunarak birlikte güncellenir.
 INSERT INTO ucuslar (ucus_kodu, ucak_id, kalkis_havalimani_id, varis_havalimani_id, kalkis_zamani, varis_zamani, bilet_fiyati, durum)
-VALUES
+SELECT v.kod, a.id, hk.id, hv.id, v.kalkis, v.varis, v.fiyat, v.durum
+FROM (VALUES
     -- 29 Aralık 2026 (Londra %30)
-    ('TK1981', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRA'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='LHR'), TIMESTAMP '2026-12-29 09:30:00', TIMESTAMP '2026-12-29 13:35:00',  5000.00, 'AKTIF'),
+    ('TK1981', 'TC-JRA', 'IST', 'LHR', TIMESTAMP '2026-12-29 09:30:00', TIMESTAMP '2026-12-29 13:35:00',  5000.00::NUMERIC, 'AKTIF'),
     -- 30 Aralık 2026 (Viyana: Yolcu 4/6 %66.7, Kargo 320/500 kg %64 -> %0 İndirimsiz)
-    ('PC1271', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRJ'), (SELECT id FROM havalimanlari WHERE iata_kodu='ESB'), (SELECT id FROM havalimanlari WHERE iata_kodu='VIE'), TIMESTAMP '2026-12-30 11:10:00', TIMESTAMP '2026-12-30 13:45:00',  3000.00, 'AKTIF'),
+    ('PC1271', 'TC-JRJ', 'ESB', 'VIE', TIMESTAMP '2026-12-30 11:10:00', TIMESTAMP '2026-12-30 13:45:00',  3000.00::NUMERIC, 'AKTIF'),
     -- 31 Aralık 2026 (Atina 2/6 CANLI %30 -> %20 GEÇİŞ DEMOSU!)
-    ('PC1620', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRH'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='ATH'), TIMESTAMP '2026-12-31 11:00:00', TIMESTAMP '2026-12-31 12:30:00',  2000.00, 'AKTIF'),
+    ('PC1620', 'TC-JRH', 'IST', 'ATH', TIMESTAMP '2026-12-31 11:00:00', TIMESTAMP '2026-12-31 12:30:00',  2000.00::NUMERIC, 'AKTIF'),
     -- 02 Ocak 2027 (Paris %30)
-    ('TK1821', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRB'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='CDG'), TIMESTAMP '2027-01-02 13:15:00', TIMESTAMP '2027-01-02 16:50:00',  4000.00, 'AKTIF'),
+    ('TK1821', 'TC-JRB', 'IST', 'CDG', TIMESTAMP '2027-01-02 13:15:00', TIMESTAMP '2027-01-02 16:50:00',  4000.00::NUMERIC, 'AKTIF'),
     -- 03 Ocak 2027 (Frankfurt: 490/500 kg %98 -> %20 + 10 kg kalan!)
-    ('TK1587', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRC'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='FRA'), TIMESTAMP '2027-01-03 16:40:00', TIMESTAMP '2027-01-03 19:55:00',  4000.00, 'AKTIF'),
+    ('TK1587', 'TC-JRC', 'IST', 'FRA', TIMESTAMP '2027-01-03 16:40:00', TIMESTAMP '2027-01-03 19:55:00',  4000.00::NUMERIC, 'AKTIF'),
     -- 07 Ocak 2027 (Amsterdam: Yolcu 4/6 %66.7, Kargo 110/1200 kg -> %20)
-    ('PC1143', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRH'), (SELECT id FROM havalimanlari WHERE iata_kodu='SAW'), (SELECT id FROM havalimanlari WHERE iata_kodu='AMS'), TIMESTAMP '2027-01-07 10:00:00', TIMESTAMP '2027-01-07 13:40:00',  3000.00, 'AKTIF'),
+    ('PC1143', 'TC-JRH', 'SAW', 'AMS', TIMESTAMP '2027-01-07 10:00:00', TIMESTAMP '2027-01-07 13:40:00',  3000.00::NUMERIC, 'AKTIF'),
     -- 11 Ocak 2027 (Roma: 5/6 yolcu, 450/450 kg %100 TAM DOLU -> %0 + 0 kg kalan!)
-    ('TK1865', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRI'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='FCO'), TIMESTAMP '2027-01-11 14:20:00', TIMESTAMP '2027-01-11 17:00:00',  3000.00, 'AKTIF'),
+    ('TK1865', 'TC-JRI', 'IST', 'FCO', TIMESTAMP '2027-01-11 14:20:00', TIMESTAMP '2027-01-11 17:00:00',  3000.00::NUMERIC, 'AKTIF'),
     -- 12 Ocak 2027 (Milano: 6/6 %100 YOLCU DOLU — Trigger koltuk engeli demosu!)
-    ('PC1990', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRK'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='MXP'), TIMESTAMP '2027-01-12 10:15:00', TIMESTAMP '2027-01-12 13:10:00',  3000.00, 'AKTIF'),
+    ('PC1990', 'TC-JRK', 'IST', 'MXP', TIMESTAMP '2027-01-12 10:15:00', TIMESTAMP '2027-01-12 13:10:00',  3000.00::NUMERIC, 'AKTIF'),
     -- 16 Ocak 2027 (Prag: 5/6 SON 1 KOLTUK + %20 Kargo indirimi!)
-    ('PC1510', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRL'), (SELECT id FROM havalimanlari WHERE iata_kodu='AYT'), (SELECT id FROM havalimanlari WHERE iata_kodu='PRG'), TIMESTAMP '2027-01-16 09:40:00', TIMESTAMP '2027-01-16 12:55:00',  3000.00, 'AKTIF'),
+    ('PC1510', 'TC-JRL', 'AYT', 'PRG', TIMESTAMP '2027-01-16 09:40:00', TIMESTAMP '2027-01-16 12:55:00',  3000.00::NUMERIC, 'AKTIF'),
     -- 17 Ocak 2027 (Münih: 480/500 kg %96 -> %20 + 20 kg kalan!)
-    ('VF5020', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRC'), (SELECT id FROM havalimanlari WHERE iata_kodu='GZT'), (SELECT id FROM havalimanlari WHERE iata_kodu='MUC'), TIMESTAMP '2027-01-17 18:45:00', TIMESTAMP '2027-01-17 22:15:00',  4000.00, 'AKTIF'),
+    ('VF5020', 'TC-JRC', 'GZT', 'MUC', TIMESTAMP '2027-01-17 18:45:00', TIMESTAMP '2027-01-17 22:15:00',  4000.00::NUMERIC, 'AKTIF'),
     -- 20 Ocak 2027 (New York %30)
-    ('TK0001', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRD'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='JFK'), TIMESTAMP '2027-01-20 15:40:00', TIMESTAMP '2027-01-20 23:55:00', 10000.00, 'AKTIF'),
+    ('TK0001', 'TC-JRD', 'IST', 'JFK', TIMESTAMP '2027-01-20 15:40:00', TIMESTAMP '2027-01-20 23:55:00', 10000.00::NUMERIC, 'AKTIF'),
     -- 21 Ocak 2027 (Barselona: Kargo %72 >=%50, Yolcu %5.7 <%50 -> %20 YOLCU İNDİRİMİ + 140 kg kargo boş!)
-    ('TK1661', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRC'), (SELECT id FROM havalimanlari WHERE iata_kodu='ADB'), (SELECT id FROM havalimanlari WHERE iata_kodu='BCN'), TIMESTAMP '2027-01-21 12:20:00', TIMESTAMP '2027-01-21 16:05:00',  5000.00, 'AKTIF'),
+    ('TK1661', 'TC-JRC', 'ADB', 'BCN', TIMESTAMP '2027-01-21 12:20:00', TIMESTAMP '2027-01-21 16:05:00',  5000.00::NUMERIC, 'AKTIF'),
     -- 22, 24, 25, 26, 27 Ocak 2027 (Planlı seferler — Madrid, Dubai, Zürih, Doha, Berlin)
-    ('TK1857', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRE'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='MAD'), TIMESTAMP '2027-01-22 14:00:00', TIMESTAMP '2027-01-22 18:25:00',  5000.00, 'PLANLANDI'),
-    ('TK0760', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRD'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='DXB'), TIMESTAMP '2027-01-24 15:30:00', TIMESTAMP '2027-01-24 20:00:00',  6000.00, 'PLANLANDI'),
-    ('TK1907', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRG'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='ZRH'), TIMESTAMP '2027-01-25 10:30:00', TIMESTAMP '2027-01-25 13:35:00',  4000.00, 'PLANLANDI'),
-    ('TK0780', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRE'), (SELECT id FROM havalimanlari WHERE iata_kodu='SAW'), (SELECT id FROM havalimanlari WHERE iata_kodu='DOH'), TIMESTAMP '2027-01-26 16:15:00', TIMESTAMP '2027-01-26 20:30:00',  6000.00, 'PLANLANDI'),
-    ('TK1721', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRA'), (SELECT id FROM havalimanlari WHERE iata_kodu='ESB'), (SELECT id FROM havalimanlari WHERE iata_kodu='BER'), TIMESTAMP '2027-01-27 09:00:00', TIMESTAMP '2027-01-27 12:20:00',  4000.00, 'PLANLANDI')
-ON CONFLICT (ucus_kodu) DO UPDATE
-SET kalkis_zamani = EXCLUDED.kalkis_zamani,
-    varis_zamani  = EXCLUDED.varis_zamani
-WHERE (ucuslar.kalkis_zamani < TIMESTAMP '2026-12-29 00:00:00'
-   OR (ucuslar.ucus_kodu, ucuslar.kalkis_zamani) IN (
-        ('TK1821', TIMESTAMP '2026-12-29 13:15:00'),
-        ('TK1587', TIMESTAMP '2026-12-29 16:40:00'),
-        ('PC1143', TIMESTAMP '2026-12-30 10:00:00'),
-        ('TK1865', TIMESTAMP '2026-12-30 14:20:00'),
-        ('VF5020', TIMESTAMP '2026-12-30 18:45:00'),
-        ('PC1271', TIMESTAMP '2026-12-31 11:10:00'),
-        ('TK0760', TIMESTAMP '2026-12-31 15:30:00'),
-        ('PC1990', TIMESTAMP '2027-01-01 10:15:00'),
-        ('PC1510', TIMESTAMP '2027-01-02 09:40:00'),
-        ('TK1857', TIMESTAMP '2027-01-02 14:00:00'),
-        ('PC1620', TIMESTAMP '2027-01-03 11:00:00'),
-        ('TK0001', TIMESTAMP '2027-01-03 15:40:00'),
-        ('TK1661', TIMESTAMP '2027-01-04 12:20:00'),
-        ('TK1907', TIMESTAMP '2027-01-05 10:30:00'),
-        ('TK0780', TIMESTAMP '2027-01-07 16:15:00'),
-        ('TK1721', TIMESTAMP '2027-01-10 09:00:00')
-   ))
-  AND (ucuslar.kalkis_zamani IS DISTINCT FROM EXCLUDED.kalkis_zamani
-       OR ucuslar.varis_zamani IS DISTINCT FROM EXCLUDED.varis_zamani);
-
--- 4B. İNMİŞ (VARIS SAATİ GEÇMİŞ) DEMO UÇUŞLARI — Otomatik TAMAMLANDI + Bagaj Personeli Toplu Teslim Demosu
--- Başlangıçta AKTIF eklenir, bilet ve YUKLENDI bagajları yüklendikten sonra otomatik zaman kontrolü
--- ile TAMAMLANDI durumuna geçer; böylece Bagaj Personeli inmiş uçuşun bagajlarını teslim edebilir.
-INSERT INTO ucuslar (ucus_kodu, ucak_id, kalkis_havalimani_id, varis_havalimani_id, kalkis_zamani, varis_zamani, bilet_fiyati, durum)
-VALUES
-    ('TK1401', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRG'), (SELECT id FROM havalimanlari WHERE iata_kodu='IST'), (SELECT id FROM havalimanlari WHERE iata_kodu='FRA'), TIMESTAMP '2026-12-28 08:30:00', TIMESTAMP '2026-12-28 11:45:00', 4000.00, 'AKTIF'),
-    ('PC1402', (SELECT id FROM ucaklar WHERE kuyruk_no='TC-JRB'), (SELECT id FROM havalimanlari WHERE iata_kodu='SAW'), (SELECT id FROM havalimanlari WHERE iata_kodu='LHR'), TIMESTAMP '2026-12-28 12:15:00', TIMESTAMP '2026-12-28 16:20:00', 5000.00, 'AKTIF')
-ON CONFLICT (ucus_kodu) DO NOTHING;
+    ('TK1857', 'TC-JRE', 'IST', 'MAD', TIMESTAMP '2027-01-22 14:00:00', TIMESTAMP '2027-01-22 18:25:00',  5000.00::NUMERIC, 'PLANLANDI'),
+    ('TK0760', 'TC-JRD', 'IST', 'DXB', TIMESTAMP '2027-01-24 15:30:00', TIMESTAMP '2027-01-24 20:00:00',  6000.00::NUMERIC, 'PLANLANDI'),
+    ('TK1907', 'TC-JRG', 'IST', 'ZRH', TIMESTAMP '2027-01-25 10:30:00', TIMESTAMP '2027-01-25 13:35:00',  4000.00::NUMERIC, 'PLANLANDI'),
+    ('TK0780', 'TC-JRE', 'SAW', 'DOH', TIMESTAMP '2027-01-26 16:15:00', TIMESTAMP '2027-01-26 20:30:00',  6000.00::NUMERIC, 'PLANLANDI'),
+    ('TK1721', 'TC-JRA', 'ESB', 'BER', TIMESTAMP '2027-01-27 09:00:00', TIMESTAMP '2027-01-27 12:20:00',  4000.00::NUMERIC, 'PLANLANDI'),
+    -- İnmiş Demo Uçuşları (28.12.2026 TK1401 & PC1402 — Bagaj Personeli Toplu Teslim Demosu!)
+    ('TK1401', 'TC-JRG', 'IST', 'FRA', TIMESTAMP '2026-12-28 08:30:00', TIMESTAMP '2026-12-28 11:45:00',  4000.00::NUMERIC, 'AKTIF'),
+    ('PC1402', 'TC-JRB', 'SAW', 'LHR', TIMESTAMP '2026-12-28 12:15:00', TIMESTAMP '2026-12-28 16:20:00',  5000.00::NUMERIC, 'AKTIF')
+) AS v(kod, kuyruk, kalkis_iata, varis_iata, kalkis, varis, fiyat, durum)
+INNER JOIN ucaklar a ON a.kuyruk_no = v.kuyruk
+INNER JOIN havalimanlari hk ON hk.iata_kodu = v.kalkis_iata
+INNER JOIN havalimanlari hv ON hv.iata_kodu = v.varis_iata
+WHERE NOT EXISTS (
+    SELECT 1 FROM ucuslar u
+    WHERE u.ucus_kodu = v.kod AND CAST(u.kalkis_zamani AS DATE) = CAST(v.kalkis AS DATE)
+);
 
 -- 5. YOLCULAR (12 Yolcu: 8 kullanıcı hesabına bağlı + 4 gişe/hesapsız yolcu)
 INSERT INTO yolcular (kullanici_id, tc_kimlik_no, ad, soyad, telefon, email)
@@ -249,7 +237,7 @@ FROM (VALUES
     ('PNR2053', 'PC1402', '56789012345', '9A',   40.00::NUMERIC),
     ('PNR2054', 'PC1402', '67890123456', '9B',   30.00::NUMERIC)
 ) AS v(pnr, ucus_kodu, tc, koltuk, beyan)
-INNER JOIN ucuslar u ON u.ucus_kodu = v.ucus_kodu
+INNER JOIN (SELECT DISTINCT ON (ucus_kodu) id, ucus_kodu, durum FROM ucuslar ORDER BY ucus_kodu, id) u ON u.ucus_kodu = v.ucus_kodu
 INNER JOIN yolcular y ON y.tc_kimlik_no = v.tc
 WHERE u.durum IN ('PLANLANDI', 'AKTIF')
   AND NOT EXISTS (SELECT 1 FROM biletler b WHERE b.pnr_kodu = v.pnr)
@@ -337,3 +325,5 @@ INNER JOIN ucuslar u ON b.ucus_id = u.id
 WHERE b.bilet_durumu = 'ONAYLI'
   AND u.durum IN ('PLANLANDI', 'AKTIF')
   AND NOT EXISTS (SELECT 1 FROM bagajlar bg WHERE bg.bagaj_etiket_no = v.etiket);
+
+SELECT set_config('ucus.seed_mode', 'off', false);

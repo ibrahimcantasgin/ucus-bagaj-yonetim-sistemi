@@ -2,6 +2,7 @@ package com.ucusyonetim.ui;
 
 import com.ucusyonetim.dao.KullaniciDAO;
 import com.ucusyonetim.model.Kullanici;
+import com.ucusyonetim.util.SessionContext;
 
 import javax.swing.*;
 import javax.swing.border.CompoundBorder;
@@ -20,6 +21,7 @@ public class LoginFrame extends JFrame {
     private final JButton btnKayitOl = new JButton("Yeni Yolcu Kaydı");
 
     public LoginFrame() {
+        SessionContext.temizle();
         setTitle("Uçuş Operasyon ve Bagaj Yönetimi — Giriş");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(470, 395);
@@ -118,6 +120,7 @@ public class LoginFrame extends JFrame {
                     "Yeni oluşturduğunuz hesapla hemen giriş yapmak ister misiniz?",
                     "Hemen Giriş Yap", JOptionPane.YES_NO_OPTION);
             if (secim == JOptionPane.YES_OPTION) {
+                SessionContext.setAktifKullaniciAdi(yeniKullanici.getKullaniciAdi());
                 PassengerDashboardFrame passengerFrame = new PassengerDashboardFrame(yeniKullanici);
                 passengerFrame.setVisible(true);
                 dispose();
@@ -151,6 +154,7 @@ public class LoginFrame extends JFrame {
                 return;
             }
 
+            SessionContext.setAktifKullaniciAdi(kullanici.getKullaniciAdi());
             if (kullanici.isKontrolGorevlisi()) {
                 AdminDashboardFrame adminFrame = new AdminDashboardFrame(kullanici);
                 adminFrame.setVisible(true);

@@ -74,7 +74,7 @@ public class UcusDAO {
             "       COALESCE((SELECT COUNT(*) FROM bagajlar bg " +
             "                 INNER JOIN biletler b ON bg.bilet_id = b.id " +
             "                 WHERE b.ucus_id = u.id AND b.bilet_durumu = 'ONAYLI' " +
-            "                   AND bg.durum IN ('TESLIM_ALINDI', 'YUKLENDI')), 0) AS teslim_bekleyen_bagaj " +
+            "                   AND bg.durum = 'YUKLENDI'), 0) AS teslim_bekleyen_bagaj " +
             "FROM ucuslar u " +
             "INNER JOIN ucaklar a ON u.ucak_id = a.id " +
             "INNER JOIN havalimanlari hk ON u.kalkis_havalimani_id = hk.id " +
@@ -110,7 +110,9 @@ public class UcusDAO {
     public List<Ucus> aktifVePlanlananlariGetir() throws SQLException {
         gecmisUcuslariOtomatikTamamla();
         List<Ucus> liste = new ArrayList<>();
-        String sql = BASE_SELECT + "WHERE u.durum IN ('PLANLANDI', 'AKTIF') ORDER BY u.kalkis_zamani";
+        String sql = BASE_SELECT +
+                "WHERE u.durum IN ('PLANLANDI', 'AKTIF') AND u.kalkis_zamani > CURRENT_TIMESTAMP " +
+                "ORDER BY u.kalkis_zamani";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
@@ -172,7 +174,7 @@ public class UcusDAO {
         List<Ucus> liste = new ArrayList<>();
         String desen = "%" + aranan.trim() + "%";
         String sql = BASE_SELECT +
-                "WHERE u.durum IN ('PLANLANDI', 'AKTIF') AND (" +
+                "WHERE u.durum IN ('PLANLANDI', 'AKTIF') AND u.kalkis_zamani > CURRENT_TIMESTAMP AND (" +
                 "   u.ucus_kodu ILIKE ? OR hk.iata_kodu ILIKE ? OR hk.sehir ILIKE ? " +
                 "   OR hv.iata_kodu ILIKE ? OR hv.sehir ILIKE ? OR a.model ILIKE ?) " +
                 "ORDER BY u.kalkis_zamani";

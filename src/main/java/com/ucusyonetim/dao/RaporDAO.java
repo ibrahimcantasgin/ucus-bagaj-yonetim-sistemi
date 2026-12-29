@@ -52,7 +52,7 @@ public class RaporDAO {
                 "       u.mevcut_kargo_yuku_kg, a.max_kargo_kapasitesi_kg, " +
                 "       f.baz_fiyat, f.kargo_doluluk_yuzde, f.yolcu_doluluk_yuzde, " +
                 "       f.indirim_orani, f.odenen_fiyat, f.indirim_aciklamasi, " +
-                "       u.durum " +
+                "       u.durum, u.kalkis_zamani " +
                 "FROM ucuslar u " +
                 "INNER JOIN ucaklar a ON u.ucak_id = a.id " +
                 "INNER JOIN havalimanlari hk ON u.kalkis_havalimani_id = hk.id " +
@@ -64,7 +64,12 @@ public class RaporDAO {
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
+            Timestamp simdi = new Timestamp(System.currentTimeMillis());
             while (rs.next()) {
+                String durum = rs.getString("durum");
+                Timestamp kalkis = rs.getTimestamp("kalkis_zamani");
+                boolean satisaAcik = ("PLANLANDI".equals(durum) || "AKTIF".equals(durum))
+                        && (kalkis == null || kalkis.after(simdi));
                 satirlar.add(new Object[]{
                         rs.getString("ucus_kodu"),
                         rs.getString("guzergah"),
@@ -74,9 +79,9 @@ public class RaporDAO {
                         rs.getBigDecimal("mevcut_kargo_yuku_kg") + " / " + rs.getBigDecimal("max_kargo_kapasitesi_kg")
                                 + " kg (%" + rs.getBigDecimal("kargo_doluluk_yuzde") + ")",
                         rs.getBigDecimal("baz_fiyat") + " TL",
-                        "%" + rs.getInt("indirim_orani") + " — " + rs.getString("indirim_aciklamasi"),
-                        rs.getBigDecimal("odenen_fiyat") + " TL",
-                        rs.getString("durum")
+                        satisaAcik ? ("%" + rs.getInt("indirim_orani") + " — " + rs.getString("indirim_aciklamasi")) : "Satışa Kapalı",
+                        satisaAcik ? (rs.getBigDecimal("odenen_fiyat") + " TL") : "-",
+                        durum
                 });
             }
         }
@@ -151,19 +156,22 @@ public class RaporDAO {
     }
 
     /**
-     * Rapor 3: Havalimanı Bazlı Sefer Sayıları
+     * Rapor 3: Havalimanı Bazlı Sefer Sayıları (İptal seferler ayrı sütunda gösterilir)
      */
     public RaporSonucu havalimaniBazliSeferSayilari() throws SQLException {
         String[] kolonlar = {
                 "IATA Kodu", "Havalimanı Adı", "Şehir",
-                "Kalkış Sefer Sayısı", "Varış Sefer Sayısı", "Toplam Sefer Sayısı"
+                "Kalkış Seferi", "Varış Seferi", "Toplam Geçerli Sefer", "İptal Sefer"
         };
 
         String sql =
                 "SELECT h.iata_kodu, h.ad, h.sehir, " +
-                "       COUNT(DISTINCT uk.id) AS kalkis_sayisi, " +
-                "       COUNT(DISTINCT uv.id) AS varis_sayisi, " +
-                "       (COUNT(DISTINCT uk.id) + COUNT(DISTINCT uv.id)) AS toplam_sefer " +
+                "       COUNT(DISTINCT CASE WHEN uk.durum <> 'IPTAL' THEN uk.id END) AS kalkis_sayisi, " +
+                "       COUNT(DISTINCT CASE WHEN uv.durum <> 'IPTAL' THEN uv.id END) AS varis_sayisi, " +
+                "       (COUNT(DISTINCT CASE WHEN uk.durum <> 'IPTAL' THEN uk.id END) " +
+                "        + COUNT(DISTINCT CASE WHEN uv.durum <> 'IPTAL' THEN uv.id END)) AS toplam_sefer, " +
+                "       (COUNT(DISTINCT CASE WHEN uk.durum = 'IPTAL' THEN uk.id END) " +
+                "        + COUNT(DISTINCT CASE WHEN uv.durum = 'IPTAL' THEN uv.id END)) AS iptal_sefer " +
                 "FROM havalimanlari h " +
                 "LEFT JOIN ucuslar uk ON uk.kalkis_havalimani_id = h.id " +
                 "LEFT JOIN ucuslar uv ON uv.varis_havalimani_id = h.id " +
@@ -181,7 +189,8 @@ public class RaporDAO {
                         rs.getString("sehir"),
                         rs.getInt("kalkis_sayisi"),
                         rs.getInt("varis_sayisi"),
-                        rs.getInt("toplam_sefer")
+                        rs.getInt("toplam_sefer"),
+                        rs.getInt("iptal_sefer")
                 });
             }
         }
@@ -193,12 +202,12 @@ public class RaporDAO {
      */
     public RaporSonucu islemLoglariRaporu(String tabloFiltre) throws SQLException {
         String[] kolonlar = {
-                "Log ID", "Tablo", "İşlem Tipi", "Kayıt ID", "Açıklama", "İşlem Zamanı"
+                "Log ID", "Tablo", "İşlem Tipi", "Kayıt ID", "İşlemi Yapan", "Açıklama", "İşlem Zamanı"
         };
 
         boolean filtreVar = tabloFiltre != null && !tabloFiltre.isBlank() && !"TUMU".equals(tabloFiltre);
         String sql =
-                "SELECT id, tablo_adi, islem_tipi, kayit_id, aciklama, islem_zamani " +
+                "SELECT id, tablo_adi, islem_tipi, kayit_id, islem_yapan, aciklama, islem_zamani " +
                 "FROM islem_loglari " +
                 (filtreVar ? "WHERE tablo_adi = ? " : "") +
                 "ORDER BY id DESC " +
@@ -219,6 +228,7 @@ public class RaporDAO {
                             rs.getString("tablo_adi"),
                             rs.getString("islem_tipi"),
                             rs.getInt("kayit_id"),
+                            rs.getString("islem_yapan"),
                             rs.getString("aciklama"),
                             zaman
                     });

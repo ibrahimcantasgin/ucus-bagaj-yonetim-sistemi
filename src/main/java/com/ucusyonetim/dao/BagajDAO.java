@@ -10,8 +10,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.Year;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 public class BagajDAO {
 
@@ -190,27 +192,27 @@ public class BagajDAO {
                     return new KapasiteKontrolSonucu(false, BigDecimal.ZERO, "HATA: Seçilen bilet bulunamadı.");
                 }
 
-                KapasiteKontrolSonucu kontrol;
-                if (!"IPTAL".equals(bagaj.getDurum())) {
-                    if (!"ONAYLI".equals(bilgi.biletDurumu)) {
-                        conn.rollback();
-                        return new KapasiteKontrolSonucu(false, kalanHesapla(bilgi.maxKapasite, bilgi.mevcutYuk),
-                                "HATA: İptal edilmiş bilete aktif bagaj eklenemez.");
-                    }
-                    if (!"PLANLANDI".equals(bilgi.ucusDurumu) && !"AKTIF".equals(bilgi.ucusDurumu)) {
-                        conn.rollback();
-                        return new KapasiteKontrolSonucu(false, kalanHesapla(bilgi.maxKapasite, bilgi.mevcutYuk),
-                                "HATA: İptal edilmiş veya tamamlanmış uçuşa bagaj eklenemez.");
-                    }
+                if ("IPTAL".equals(bagaj.getDurum()) || "TESLIM_EDILDI".equals(bagaj.getDurum())) {
+                    conn.rollback();
+                    return new KapasiteKontrolSonucu(false, kalanHesapla(bilgi.maxKapasite, bilgi.mevcutYuk),
+                            "HATA: Yeni bagaj kaydı yalnızca TESLIM_ALINDI veya YUKLENDI durumunda oluşturulabilir.");
+                }
 
-                    kontrol = kapasiteKontrolEt(conn, bilgi.ucusId, bagaj.getAgirlikKg());
-                    if (!kontrol.isOnay()) {
-                        conn.rollback();
-                        return kontrol;
-                    }
-                } else {
-                    kontrol = new KapasiteKontrolSonucu(true, kalanHesapla(bilgi.maxKapasite, bilgi.mevcutYuk),
-                            "İptal durumunda bagaj kaydı eklendi.");
+                if (!"ONAYLI".equals(bilgi.biletDurumu)) {
+                    conn.rollback();
+                    return new KapasiteKontrolSonucu(false, kalanHesapla(bilgi.maxKapasite, bilgi.mevcutYuk),
+                            "HATA: İptal edilmiş bilete aktif bagaj eklenemez.");
+                }
+                if (!"PLANLANDI".equals(bilgi.ucusDurumu) && !"AKTIF".equals(bilgi.ucusDurumu)) {
+                    conn.rollback();
+                    return new KapasiteKontrolSonucu(false, kalanHesapla(bilgi.maxKapasite, bilgi.mevcutYuk),
+                            "HATA: İptal edilmiş veya tamamlanmış uçuşa bagaj eklenemez.");
+                }
+
+                KapasiteKontrolSonucu kontrol = kapasiteKontrolEt(conn, bilgi.ucusId, bagaj.getAgirlikKg());
+                if (!kontrol.isOnay()) {
+                    conn.rollback();
+                    return kontrol;
                 }
 
                 String insertSql = "INSERT INTO bagajlar (bilet_id, bagaj_etiket_no, agirlik_kg, bagaj_tipi, durum) " +
@@ -344,16 +346,70 @@ public class BagajDAO {
     /**
      * Yer hizmetleri / bagaj personeli için tek adımda durum güncelleme
      * (TESLIM_ALINDI -> YUKLENDI -> TESLIM_EDILDI veya IPTAL).
-     * Veritabanı trigger'ları beyan aralığını ve kargo yükünü otomatik doğrular.
+     * IPTAL'den aktif duruma geçerken sp_agirlik_kapasite_kontrol ile kapasiteyi doğrular;
+     * veritabanı trigger'ları durum makinesi, beyan aralığı ve kargo yükünü korur.
      */
     public void durumGuncelle(int bagajId, String yeniDurum) throws SQLException {
-        String sql = "UPDATE bagajlar SET durum = ? WHERE id = ?";
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                Bagaj eski = idIleGetir(conn, bagajId);
+                if (eski == null) {
+                    conn.rollback();
+                    throw new SQLException("HATA: Güncellenecek bagaj kaydı bulunamadı.");
+                }
+
+                BiletUcusBilgisi bilgi = biletUcusBilgisiKilitleVeGetir(conn, eski.getBiletId());
+                if (bilgi == null) {
+                    conn.rollback();
+                    throw new SQLException("HATA: Bagajın bağlı olduğu bilet bulunamadı.");
+                }
+
+                if ("IPTAL".equals(eski.getDurum()) && !"IPTAL".equals(yeniDurum)) {
+                    KapasiteKontrolSonucu kontrol = kapasiteKontrolEt(conn, bilgi.ucusId, eski.getAgirlikKg());
+                    if (!kontrol.isOnay()) {
+                        conn.rollback();
+                        throw new SQLException(kontrol.getMesaj() + " (Kalan kapasite: " + kontrol.getKalanKapasite() + " kg)");
+                    }
+                }
+
+                String sql = "UPDATE bagajlar SET durum = ? WHERE id = ?";
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setString(1, yeniDurum);
+                    ps.setInt(2, bagajId);
+                    ps.executeUpdate();
+                }
+
+                conn.commit();
+            } catch (SQLException ex) {
+                conn.rollback();
+                throw ex;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+        }
+    }
+
+    /**
+     * Güncel yıla göre veritabanında çakışmayan benzersiz bir bagaj etiket numarası üretir.
+     */
+    public String benzersizEtiketUret() throws SQLException {
+        int yil = Year.now().getValue();
+        Random rnd = new Random();
+        String sql = "SELECT 1 FROM bagajlar WHERE bagaj_etiket_no = ?";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, yeniDurum);
-            ps.setInt(2, bagajId);
-            ps.executeUpdate();
+            for (int deneme = 0; deneme < 30; deneme++) {
+                String aday = "BGJ-" + yil + "-" + (1000 + rnd.nextInt(9000));
+                ps.setString(1, aday);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        return aday;
+                    }
+                }
+            }
         }
+        return "BGJ-" + yil + "-" + (System.currentTimeMillis() % 100000L);
     }
 
     private BiletUcusBilgisi biletUcusBilgisiKilitleVeGetir(Connection conn, int biletId) throws SQLException {

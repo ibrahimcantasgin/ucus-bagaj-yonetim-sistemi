@@ -8,6 +8,7 @@ import com.ucusyonetim.model.Havalimani;
 import com.ucusyonetim.model.Ucak;
 import com.ucusyonetim.model.Ucus;
 import com.ucusyonetim.ui.UiTema;
+import com.ucusyonetim.util.ValidationUtil;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -15,6 +16,7 @@ import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -228,6 +230,7 @@ public class UcusPanel extends JPanel {
                         u.getDurum()
                 });
             }
+            seciliId = null;
         } catch (SQLException ex) {
             hataGoster("Uçuşlar yüklenirken hata oluştu:\n" + ex.getMessage());
         }
@@ -317,6 +320,11 @@ public class UcusPanel extends JPanel {
             uyariGoster(ucusKodu + " uçuşu " + secili.getDurum() + " durumunda olduğu için rötar eklenemez.");
             return;
         }
+        if (secili != null && secili.getKalkisZamani() != null
+                && !secili.getKalkisZamani().after(new Timestamp(System.currentTimeMillis()))) {
+            uyariGoster(ucusKodu + " uçuşunun kalkış saati geçtiği için rötar eklenemez.");
+            return;
+        }
 
         String giris = (String) JOptionPane.showInputDialog(
                 this,
@@ -366,7 +374,7 @@ public class UcusPanel extends JPanel {
             return;
         }
         int onay = JOptionPane.showConfirmDialog(this,
-                "Seçili uçuşu silmek istediğinize emin misiniz? (Bağlı bilet ve bagajlar da silinecektir.)",
+                "Seçili uçuşu silmek istediğinize emin misiniz?\n(Bilet kesilmiş uçuşlar veri bütünlüğü gereği silinemez; iptal için durumunu IPTAL yapın.)",
                 "Silme Onayı", JOptionPane.YES_NO_OPTION);
         if (onay != JOptionPane.YES_OPTION) {
             return;
@@ -399,6 +407,10 @@ public class UcusPanel extends JPanel {
             uyariGoster("Uçuş kodu, uçak ve kalkış/varış havalimanları zorunludur.");
             return null;
         }
+        if (!ValidationUtil.gecerliUcusKodu(ucusKodu)) {
+            uyariGoster("Geçerli bir uçuş kodu girin (örn: TK1981, PC1271).");
+            return null;
+        }
 
         if (kalkis.getId() == varis.getId()) {
             uyariGoster("Kalkış ve varış havalimanı aynı olamaz.");
@@ -419,12 +431,23 @@ public class UcusPanel extends JPanel {
             uyariGoster("Varış zamanı, kalkış zamanından sonra olmalıdır.");
             return null;
         }
+        long sureDakika = Duration.between(kalkisDt, varisDt).toMinutes();
+        if (sureDakika < 20 || sureDakika > 24 * 60) {
+            uyariGoster("Uçuş süresi en az 20 dakika ve en fazla 24 saat olmalıdır.");
+            return null;
+        }
+        if (!guncelleme && ("PLANLANDI".equals(durum) || "AKTIF".equals(durum))
+                && !kalkisDt.isAfter(LocalDateTime.now())) {
+            uyariGoster("Geçmiş bir tarih/saat için yeni aktif veya planlı uçuş eklenemez.");
+            return null;
+        }
 
         java.math.BigDecimal fiyat;
         try {
             fiyat = new java.math.BigDecimal(txtBiletFiyati.getText().trim().replace(',', '.'));
-            if (fiyat.compareTo(java.math.BigDecimal.ZERO) <= 0) {
-                uyariGoster("Baz bilet fiyatı 0'dan büyük olmalıdır.");
+            if (fiyat.compareTo(ValidationUtil.MIN_BILET_FIYATI) < 0
+                    || fiyat.compareTo(ValidationUtil.MAX_BILET_FIYATI) > 0) {
+                uyariGoster("Baz bilet fiyatı 100 TL ile 500.000 TL arasında olmalıdır.");
                 return null;
             }
         } catch (NumberFormatException ex) {

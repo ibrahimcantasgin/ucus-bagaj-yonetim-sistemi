@@ -2,6 +2,7 @@ package com.ucusyonetim.ui;
 
 import com.ucusyonetim.dao.KullaniciDAO;
 import com.ucusyonetim.model.Kullanici;
+import com.ucusyonetim.util.ValidationUtil;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -52,7 +53,11 @@ public class RegisterDialog extends JDialog {
         gbc.insets = new Insets(5, 6, 5, 6);
         gbc.fill = GridBagConstraints.HORIZONTAL;
 
-        UiTema.yerTutucu(txtTc, "11 haneli TC kimlik numarası");
+        UiTema.yerTutucu(txtKullaniciAdi, "En az 3 karakter (harf/rakam)");
+        UiTema.yerTutucu(txtSifre, "En az 4 karakter");
+        UiTema.yerTutucu(txtTc, "11 haneli geçerli TC (örn: 10000000146)");
+        UiTema.yerTutucu(txtTelefon, "0532 111 22 33");
+        UiTema.yerTutucu(txtEmail, "ad.soyad@ornek.com");
 
         int row = 0;
         ekleSatir(form, gbc, row++, "Kullanıcı Adı *:", txtKullaniciAdi);
@@ -61,8 +66,8 @@ public class RegisterDialog extends JDialog {
         ekleSatir(form, gbc, row++, "TC Kimlik No *:", txtTc);
         ekleSatir(form, gbc, row++, "Ad *:", txtAd);
         ekleSatir(form, gbc, row++, "Soyad *:", txtSoyad);
-        ekleSatir(form, gbc, row++, "Telefon:", txtTelefon);
-        ekleSatir(form, gbc, row, "E-posta:", txtEmail);
+        ekleSatir(form, gbc, row++, "Telefon *:", txtTelefon);
+        ekleSatir(form, gbc, row, "E-posta *:", txtEmail);
 
         JPanel formWrapper = new JPanel(new BorderLayout());
         formWrapper.setOpaque(false);
@@ -104,9 +109,15 @@ public class RegisterDialog extends JDialog {
         String telefon = txtTelefon.getText().trim();
         String email = txtEmail.getText().trim();
 
-        if (kullaniciAdi.isEmpty() || sifre.isEmpty() || ad.isEmpty() || soyad.isEmpty()) {
+        if (!ValidationUtil.gecerliKullaniciAdi(kullaniciAdi)) {
             JOptionPane.showMessageDialog(this,
-                    "Kullanıcı adı, şifre, ad ve soyad alanları zorunludur.",
+                    "Kullanıcı adı en az 3 karakter olmalı; yalnızca harf, rakam, nokta, alt çizgi veya tire içerebilir.",
+                    "Uyarı", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (!ValidationUtil.gecerliSifre(sifre)) {
+            JOptionPane.showMessageDialog(this,
+                    "Şifre en az 4 karakter olmalıdır ve yalnızca boşluklardan oluşamaz.",
                     "Uyarı", JOptionPane.WARNING_MESSAGE);
             return;
         }
@@ -116,9 +127,27 @@ public class RegisterDialog extends JDialog {
                     "Uyarı", JOptionPane.WARNING_MESSAGE);
             return;
         }
-        if (!tc.matches("\\d{11}")) {
+        if (!ValidationUtil.gecerliTcKimlikNo(tc)) {
             JOptionPane.showMessageDialog(this,
-                    "TC Kimlik No 11 haneli rakamlardan oluşmalıdır.",
+                    "Geçerli bir 11 haneli TC Kimlik Numarası giriniz (0 ile başlayamaz, son hane çift ve kontrol basamakları doğru olmalıdır; örn: 10000000146).",
+                    "Uyarı", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (!ValidationUtil.gecerliAdVeyaSoyad(ad) || !ValidationUtil.gecerliAdVeyaSoyad(soyad)) {
+            JOptionPane.showMessageDialog(this,
+                    "Ad ve soyad en az 2 karakter olmalı ve yalnızca harflerden oluşmalıdır.",
+                    "Uyarı", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (!ValidationUtil.gecerliTelefon(telefon)) {
+            JOptionPane.showMessageDialog(this,
+                    "Telefon numarası zorunludur ve geçerli biçimde girilmelidir (örn: 0532 111 22 33).",
+                    "Uyarı", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (!ValidationUtil.gecerliEmail(email)) {
+            JOptionPane.showMessageDialog(this,
+                    "E-posta adresi zorunludur ve geçerli biçimde girilmelidir (örn: ad.soyad@ornek.com).",
                     "Uyarı", JOptionPane.WARNING_MESSAGE);
             return;
         }

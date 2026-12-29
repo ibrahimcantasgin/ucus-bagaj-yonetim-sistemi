@@ -26,7 +26,7 @@ public class KullaniciDAO {
             "LEFT JOIN yolcular y ON y.kullanici_id = k.id ";
 
     public Kullanici girisYap(String kullaniciAdi, String sifre) throws SQLException {
-        String sifreHash = PasswordUtil.hashIfNeeded(sifre);
+        String sifreHash = PasswordUtil.sha256Hex(sifre);
         String sql = BASE_SELECT + "WHERE k.kullanici_adi = ? AND k.sifre = ?";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -90,12 +90,36 @@ public class KullaniciDAO {
         return liste;
     }
 
+    /**
+     * Başka bir yolcuya bağlı olmayan (boşta) YOLCU hesaplarını getirir.
+     * Düzenlenen yolcunun mevcut hesabı varsa onu da listeye dahil eder.
+     */
+    public List<Kullanici> uygunYolcuKullanicilariniGetir(Integer dahilEdilecekKullaniciId) throws SQLException {
+        List<Kullanici> liste = new ArrayList<>();
+        String sql = BASE_SELECT +
+                "WHERE k.rol = 'YOLCU' AND (y.id IS NULL" +
+                (dahilEdilecekKullaniciId != null ? " OR k.id = ?" : "") +
+                ") ORDER BY k.id";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            if (dahilEdilecekKullaniciId != null) {
+                ps.setInt(1, dahilEdilecekKullaniciId);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    liste.add(mapRow(rs));
+                }
+            }
+        }
+        return liste;
+    }
+
     public void ekle(Kullanici kullanici) throws SQLException {
         String sql = "INSERT INTO kullanicilar (kullanici_adi, sifre, ad_soyad, rol) VALUES (?, ?, ?, ?)";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, kullanici.getKullaniciAdi().trim());
-            ps.setString(2, PasswordUtil.hashIfNeeded(kullanici.getSifre()));
+            ps.setString(2, PasswordUtil.sha256Hex(kullanici.getSifre()));
             String adSoyad = boslukVeyaNull(kullanici.getAdSoyad());
             if (adSoyad != null) {
                 ps.setString(3, adSoyad);
@@ -127,7 +151,7 @@ public class KullaniciDAO {
                     int idx = 1;
                     ps.setString(idx++, kullanici.getKullaniciAdi().trim());
                     if (sifreDegisti) {
-                        ps.setString(idx++, PasswordUtil.hashIfNeeded(kullanici.getSifre()));
+                        ps.setString(idx++, PasswordUtil.sha256Hex(kullanici.getSifre()));
                     }
                     // 3NF: Yolcu profiline bağlı YOLCU hesabında ad_soyad tekrar saklanmaz
                     if (yolcuBagli && "YOLCU".equals(kullanici.getRol())) {
@@ -171,19 +195,39 @@ public class KullaniciDAO {
     /**
      * Yeni yolcu kaydını tek bir veritabanı transaction'ı içinde oluşturur:
      * 1) kullanicilar tablosuna rol='YOLCU', ad_soyad=NULL (3NF) kaydı ekler
-     * 2) yolcular tablosuna bağlı yolcu profilini ekler
+     * 2) Aynı TC ile hesapsız (gişe) bir yolcu kaydı zaten varsa onu bu hesaba bağlar;
+     *    yoksa yolcular tablosuna yeni profil ekler.
      */
     public Kullanici yolcuKayitOl(String kullaniciAdi, String sifre, String tcKimlikNo,
                                   String ad, String soyad, String telefon, String email) throws SQLException {
+        String temizTc = tcKimlikNo.trim();
         try (Connection conn = DatabaseConnection.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                Integer mevcutYolcuId = null;
+                Integer mevcutKullaniciId = null;
+                String tcKontrolSql = "SELECT id, kullanici_id FROM yolcular WHERE tc_kimlik_no = ? FOR UPDATE";
+                try (PreparedStatement ps = conn.prepareStatement(tcKontrolSql)) {
+                    ps.setString(1, temizTc);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            mevcutYolcuId = rs.getInt("id");
+                            int rawKid = rs.getInt("kullanici_id");
+                            mevcutKullaniciId = rs.wasNull() ? null : rawKid;
+                        }
+                    }
+                }
+
+                if (mevcutYolcuId != null && mevcutKullaniciId != null) {
+                    throw new SQLException("Bu TC Kimlik No ile kayıtlı bir yolcu hesabı zaten mevcuttur!");
+                }
+
                 int yeniKullaniciId;
                 String userSql = "INSERT INTO kullanicilar (kullanici_adi, sifre, ad_soyad, rol) " +
                         "VALUES (?, ?, NULL, 'YOLCU') RETURNING id";
                 try (PreparedStatement ps = conn.prepareStatement(userSql)) {
                     ps.setString(1, kullaniciAdi.trim());
-                    ps.setString(2, PasswordUtil.hashIfNeeded(sifre));
+                    ps.setString(2, PasswordUtil.sha256Hex(sifre));
                     try (ResultSet rs = ps.executeQuery()) {
                         if (!rs.next()) {
                             throw new SQLException("Kullanıcı oluşturulamadı.");
@@ -192,16 +236,30 @@ public class KullaniciDAO {
                     }
                 }
 
-                String yolcuSql = "INSERT INTO yolcular (kullanici_id, tc_kimlik_no, ad, soyad, telefon, email) " +
-                        "VALUES (?, ?, ?, ?, ?, ?)";
-                try (PreparedStatement ps = conn.prepareStatement(yolcuSql)) {
-                    ps.setInt(1, yeniKullaniciId);
-                    ps.setString(2, tcKimlikNo.trim());
-                    ps.setString(3, ad.trim());
-                    ps.setString(4, soyad.trim());
-                    ps.setString(5, boslukVeyaNull(telefon));
-                    ps.setString(6, boslukVeyaNull(email));
-                    ps.executeUpdate();
+                if (mevcutYolcuId != null) {
+                    // Hesapsız gişe yolcusunu yeni açılan kullanıcı hesabına bağla
+                    String baglaSql = "UPDATE yolcular SET kullanici_id = ?, ad = ?, soyad = ?, telefon = ?, email = ? WHERE id = ?";
+                    try (PreparedStatement ps = conn.prepareStatement(baglaSql)) {
+                        ps.setInt(1, yeniKullaniciId);
+                        ps.setString(2, ad.trim());
+                        ps.setString(3, soyad.trim());
+                        ps.setString(4, boslukVeyaNull(telefon));
+                        ps.setString(5, boslukVeyaNull(email));
+                        ps.setInt(6, mevcutYolcuId);
+                        ps.executeUpdate();
+                    }
+                } else {
+                    String yolcuSql = "INSERT INTO yolcular (kullanici_id, tc_kimlik_no, ad, soyad, telefon, email) " +
+                            "VALUES (?, ?, ?, ?, ?, ?)";
+                    try (PreparedStatement ps = conn.prepareStatement(yolcuSql)) {
+                        ps.setInt(1, yeniKullaniciId);
+                        ps.setString(2, temizTc);
+                        ps.setString(3, ad.trim());
+                        ps.setString(4, soyad.trim());
+                        ps.setString(5, boslukVeyaNull(telefon));
+                        ps.setString(6, boslukVeyaNull(email));
+                        ps.executeUpdate();
+                    }
                 }
 
                 conn.commit();
